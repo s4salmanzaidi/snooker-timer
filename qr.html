@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Print QR codes</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="qrbar">
+  <input id="base" class="field" placeholder="Your website address, e.g. https://my-club.web.app">
+  <button id="make" class="btn">Make QR codes</button>
+  <button id="print" class="btn btn-ghost">Print</button>
+</div>
+<p class="meta" style="padding:.6rem 1.25rem 0">Type the live address of your site (not localhost), then print and laminate each code.</p>
+<main id="out" class="qrgrid"></main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+const base = $("#base");
+base.value = localStorage.getItem("qr_base") || (location.protocol.startsWith("http") && !/localhost|127\./.test(location.hostname) ? location.origin : "");
+function make() {
+  const root = base.value.trim().replace(/\/+$/, "");
+  if (!root) { base.focus(); return; }
+  localStorage.setItem("qr_base", root);
+  const out = $("#out"); out.innerHTML = "";
+  CONFIG.tables.forEach((t) => {
+    const url = root + "/table.html?t=" + encodeURIComponent(t.id);
+    const card = document.createElement("div"); card.className = "qrcard";
+    card.innerHTML = `<h2>${esc(t.name)}</h2><p class="meta">Scan to start your game</p><div class="qr"></div><p class="meta">${esc(CONFIG.shopName)}</p>`;
+    out.appendChild(card);
+    new QRCode(card.querySelector(".qr"), { text: url, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
+  });
+}
+$("#make").onclick = make;
+$("#print").onclick = () => window.print();
+if (base.value) make();
+</script>
+</body>
+</html>

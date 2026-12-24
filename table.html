@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snooker table</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="cust">
+<main id="view"></main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script src="store.js"></script>
+<script>
+const id = new URLSearchParams(location.search).get("t");
+const cfg = Store.tableConfig(id);
+const view = $("#view");
+let waited = false, ticker, last = "";
+
+if (!cfg) {
+  view.innerHTML = `<h1>Unknown table</h1><p class="note">This QR code is not linked to a table. Please ask at the counter.</p>`;
+} else {
+  document.title = cfg.name + " | " + CONFIG.shopName;
+  Store.onTables((data, err) => {
+    if (!data) { draw("error", {}, err); return; }
+    const t = data[id] || null;
+    const key = JSON.stringify(t);
+    if (key === last) return;
+    last = key;
+    draw(t ? t.status : "missing", t || {});
+  });
+}
+
+function head() {
+  return `<p class="shop">${esc(CONFIG.shopName)}</p><h1>${esc(cfg.name)}</h1>`;
+}
+
+function draw(status, t, err) {
+  clearInterval(ticker);
+  const rate = `<p class="shop">${money(cfg.ratePerHour)} per hour</p>`;
+
+  if (status === "idle") {
+    const declined = waited
+      ? `<p class="note">The counter did not approve this request. Please ask at the counter.</p>` : "";
+    waited = false;
+    view.innerHTML = `${head()}${rate}${declined}
+      <input id="name" class="field" placeholder="Your name (optional)" maxlength="30" autocomplete="given-name">
+      <button id="go" class="btn btn-light btn-full">Request to start</button>
+      <p class="shop">The timer starts when the counter approves.</p>`;
+    $("#go").onclick = async (e) => {
+      e.target.disabled = true;
+      try { waited = true; await Store.requestStart(id, $("#name").value); }
+      catch (x) { waited = false; e.target.disabled = false; alert("Could not send the request. Please check your internet and try again."); }
+    };
+  } else if (status === "requested") {
+    waited = true;
+    view.innerHTML = `${head()}<p class="note">Request sent. Waiting for the counter to approve. Keep this page open.</p>`;
+  } else if (status === "running") {
+    view.innerHTML = `${head()}<div class="big num" id="timer">00:00:00</div>${rate}
+      <p class="note">Game in progress. The counter will stop the timer when you finish.</p>`;
+    const run = () => ($("#timer").textContent = clock(Date.now() - t.startedAt));
+    run(); ticker = setInterval(run, 1000);
+  } else if (status === "stopped") {
+    view.innerHTML = `${head()}<p>Time played: ${hm(t.minutes)}</p><div class="pay num">${money(t.amount)}</div>
+      <p class="note">Please pay at the counter by cash or UPI.</p>`;
+  } else if (status === "missing") {
+    view.innerHTML = `${head()}<p class="note">This table is not ready yet. Please ask at the counter.</p>`;
+  } else {
+    view.innerHTML = `${head()}<p class="note">Cannot connect right now. Please check your internet and refresh.</p>`;
+  }
+}
+</script>
+</body>
+</html>

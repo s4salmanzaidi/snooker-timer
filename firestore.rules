@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // CHANGE THIS to the email you use to sign in as owner.
+    function isOwner() {
+      return request.auth != null && request.auth.token.email == 'owner@example.com';
+    }
+
+    match /tables/{tableId} {
+      allow read: if true;
+      allow write: if isOwner();
+
+      // A customer (not signed in) may ONLY turn a free table into "requested".
+      allow update: if resource.data.status == 'idle'
+        && request.resource.data.status == 'requested'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'customerName', 'requestedAt'])
+        && request.resource.data.customerName is string
+        && request.resource.data.customerName.size() <= 30;
+    }
+
+    // Money history: owner only.
+    match /sessions/{sessionId} {
+      allow read, write: if isOwner();
+    }
+  }
+}

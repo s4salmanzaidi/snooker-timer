@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Owner dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<section id="login" class="login" hidden>
+  <h1>Owner sign in</h1>
+  <input id="email" class="field" type="email" placeholder="Email" autocomplete="username">
+  <input id="password" class="field" type="password" placeholder="Password" autocomplete="current-password">
+  <p id="loginError" class="meta" style="color:var(--red)"></p>
+  <button id="loginBtn" class="btn btn-full">Sign in</button>
+</section>
+
+<div id="app" hidden>
+  <header class="top">
+    <h1 id="shop"></h1>
+    <div class="stats">
+      <div class="stat"><small>Today collected</small><b id="sTotal">₹0</b></div>
+      <div class="stat"><small>Cash</small><b id="sCash">₹0</b></div>
+      <div class="stat"><small>UPI</small><b id="sUpi">₹0</b></div>
+      <div class="stat"><small>Games</small><b id="sCount">0</b></div>
+    </div>
+    <button id="logout" class="btn btn-ghost" hidden>Sign out</button>
+  </header>
+  <div id="demoBanner" class="banner" hidden>Demo mode: data stays in this browser only. Add your Firebase keys in config.js to go live.</div>
+  <div id="err" class="error" hidden></div>
+  <main id="grid" class="grid"></main>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script src="store.js"></script>
+<script>
+let tables = {};
+let cache = {};
+let firstLoad = true;
+let stopTables, stopSessions, ticker;
+
+$("#shop").textContent = CONFIG.shopName;
+$("#demoBanner").hidden = !Store.demo;
+$("#logout").hidden = Store.demo;
+
+// ---- sign in ----
+$("#loginBtn").onclick = async () => {
+  $("#loginError").textContent = "";
+  try { await Store.login($("#email").value.trim(), $("#password").value); }
+  catch (e) { $("#loginError").textContent = "Wrong email or password."; }
+};
+$("#password").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#loginBtn").click(); });
+$("#logout").onclick = () => Store.logout();
+
+Store.onAuth((user) => {
+  $("#login").hidden = !!user;
+  $("#app").hidden = !user;
+  if (stopTables) stopTables();
+  if (stopSessions) stopSessions();
+  clearInterval(ticker);
+  if (!user) return;
+  firstLoad = true; cache = {};
+  buildCards();
+  Store.ensureTables().catch(() => {});
+  stopTables = Store.onTables(onTables);
+  const d = new Date(); d.setHours(0, 0, 0, 0);
+  stopSessions = Store.onSessions(d.getTime(), onSessions);
+  ticker = setInterval(tick, 1000);
+});
+
+// ---- table cards ----
+function buildCards() {
+  const grid = $("#grid");
+  grid.innerHTML = "";
+  CONFIG.tables.forEach((t) => {
+    const el = document.createElement("article");
+    el.className = "card"; el.id = "card-" + t.id;
+    grid.appendChild(el);
+  });
+}
+
+function onTables(data, err) {
+  if (!data) { $("#err").hidden = false; $("#err").textContent = "Cannot load tables: " + (err && err.message); return; }
+  $("#err").hidden = true;
+  tables = data;
+  let newRequest = false;
+  CONFIG.tables.forEach((cfg) => {
+    const t = data[cfg.id] || { status: "idle" };
+    const key = JSON.stringify(t);
+    if (cache[cfg.id] === key) return;
+    if (!firstLoad && t.status === "requested" && (cache[cfg.id] || "").indexOf('"requested"') === -1) newRequest = true;
+    cache[cfg.id] = key;
+    render(cfg, t);
+  });
+  firstLoad = false;
+  tick();
+  if (newRequest) beep();
+}
+
+function render(cfg, t) {
+  const el = document.getElementById("card-" + cfg.id);
+  if (!el) return;
+  el.dataset.status = t.status;
+  const who = t.customerName ? `<span class="who">${esc(t.customerName)}</span>` : "";
+  let body;
+  if (t.status === "requested") {
+    body = `<div><p class="who">Wants to start playing</p><p class="meta">${who} ${t.requestedAt ? "asked at " + timeOf(t.requestedAt) : ""}</p></div>
+      <div class="row"><button class="btn" data-act="approve" data-id="${cfg.id}">Approve</button>
+      <button class="btn btn-ghost" data-act="reject" data-id="${cfg.id}">Reject</button></div>`;
+  } else if (t.status === "running") {
+    body = `<div><div class="timer num" data-timer data-start="${t.startedAt}">00:00:00</div>
+      <p class="sofar">So far <b class="num" data-sofar data-start="${t.startedAt}" data-rate="${t.ratePerHour}">₹0</b></p></div>
+      <p class="meta">${who} Started ${timeOf(t.startedAt)}</p>
+      <button class="btn btn-red btn-full" data-act="stop" data-id="${cfg.id}">Stop timer</button>`;
+  } else if (t.status === "stopped") {
+    body = `<div><p class="meta">Played ${hm(t.minutes)}${t.billedMinutes !== t.minutes ? " (billed " + hm(t.billedMinutes) + ")" : ""} at ${money(t.ratePerHour)}/hr</p>
+      <p class="bill">${money(t.amount)}</p><p class="meta">${who} to pay</p></div>
+      <div class="row"><button class="btn btn-blue" data-act="cash" data-id="${cfg.id}">Paid cash</button>
+      <button class="btn btn-blue" data-act="upi" data-id="${cfg.id}">Paid UPI</button></div>`;
+  } else {
+    body = `<p class="muted">Free. Waiting for a customer to scan the QR code.</p>`;
+  }
+  el.innerHTML = `<header class="card-head"><span class="ball"></span><h2>${esc(cfg.name)}</h2><span class="rate num">${money(cfg.ratePerHour)}/hr</span></header><div class="card-body">${body}</div>`;
+}
+
+function tick() {
+  const now = Date.now();
+  document.querySelectorAll("[data-timer]").forEach((e) => (e.textContent = clock(now - +e.dataset.start)));
+  document.querySelectorAll("[data-sofar]").forEach((e) => (e.textContent = money(Store.calcBill(+e.dataset.start, now, +e.dataset.rate).amount)));
+}
+
+$("#grid").addEventListener("click", async (e) => {
+  const btn = e.target.closest("button[data-act]");
+  if (!btn) return;
+  const id = btn.dataset.id, act = btn.dataset.act, t = tables[id], name = Store.tableConfig(id).name;
+  if (act === "stop" && !confirm("Stop the timer for " + name + "?")) return;
+  btn.disabled = true;
+  try {
+    if (act === "approve") await Store.approve(id);
+    else if (act === "reject") await Store.reject(id);
+    else if (act === "stop") await Store.stop(id, t);
+    else await Store.markPaid(id, t, act);
+  } catch (err) { alert("Could not save: " + err.message); btn.disabled = false; }
+});
+
+// ---- today's totals ----
+function onSessions(list) {
+  const sum = (f) => list.filter(f).reduce((a, s) => a + s.amount, 0);
+  $("#sTotal").textContent = money(sum(() => true));
+  $("#sCash").textContent = money(sum((s) => s.method === "cash"));
+  $("#sUpi").textContent = money(sum((s) => s.method === "upi"));
+  $("#sCount").textContent = list.length;
+}
+
+// ---- sound when a customer asks to start ----
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [880, 1175].forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.2, ctx.currentTime + i * 0.2);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.2 + 0.18);
+      o.start(ctx.currentTime + i * 0.2); o.stop(ctx.currentTime + i * 0.2 + 0.2);
+    });
+  } catch (e) {}
+}
+</script>
+</body>
+</html>
