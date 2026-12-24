@@ -1,6 +1,9 @@
 {
+  "firestore": {
+    "rules": "firestore.rules"
+  },
   "hosting": {
     "public": ".",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "SETUP.md", "firestore.rules"]
+    "ignore": ["firebase.json", "**/.*", ".git/**", "**/.git/**", ".firebase/**", "**/node_modules/**", "**/*.log", "SETUP.md", "firestore.rules"]
   }
 }

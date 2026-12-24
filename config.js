@@ -24,9 +24,9 @@ const CONFIG = {
   // Leave empty to run in DEMO MODE (data stays in one browser, good for testing).
   // Paste your Firebase web-app keys here to go live (see SETUP.md).
   firebase: {
-    apiKey: "",
-    authDomain: "",
-    projectId: "",
-    appId: "",
+    apiKey: "AIzaSyBtVgea5GuWR6wgPsHY5FSlDNAfm9TE8gY",
+    authDomain: "royal-snooker-fc449.firebaseapp.com",
+    projectId: "royal-snooker-fc449",
+    appId: "1:598987800775:web:33566670e82e244672bee2",
   },
 };

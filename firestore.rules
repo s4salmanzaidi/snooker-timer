@@ -4,7 +4,7 @@ service cloud.firestore {
 
     // CHANGE THIS to the email you use to sign in as owner.
     function isOwner() {
-      return request.auth != null && request.auth.token.email == 'owner@example.com';
+      return request.auth != null && request.auth.token.email == 'razahasan18@gmail.com';
     }
 
     match /tables/{tableId} {
