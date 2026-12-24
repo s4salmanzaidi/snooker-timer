@@ -43,3 +43,8 @@ Each venue gets its own copy and its own Firebase project (steps 2.1 to 2.8 abov
 
 To start the server manually
 python -m http.server 8080 --directory "c:\Users\SyedZaidi\Downloads\snooker-timer\snooker-timer"
+
+Also worth knowing
+- The parent folder (...\snooker-timer) still has the leftover firebase.json, public/ and .firebaserc from the earlier init. They're harmless. Always deploy from the inner folder.
+- The GitHub deploy step from firebase init was never completed, so there is no auto-deploy. After any code change, run firebase deploy --only hosting from the inner folder, or ask me to.
+- The code isn't committed. Tell me if you want me to commit these changes.
