@@ -26,10 +26,20 @@ Tap "Request to start" on the customer tab, approve it on the owner tab, then St
 7. Open `https://YOUR-PROJECT.web.app/owner.html`, sign in, and keep it open on your phone or PC.
 8. Open `https://YOUR-PROJECT.web.app/qr.html`, print the codes, laminate, stick one on each table.
 
-## Editing tables and rates
-Edit `config.js` (names, rates, billing block), then run `firebase deploy --only hosting` again.
-Never change a table `id` after printing its QR code.
+## Setting up a venue (no code edits)
+Sign in to `owner.html` and tap **Settings**. There you can change:
+- venue name, currency symbol, number format
+- payment methods (Cash, UPI, Card, anything you like)
+- bill rounding (per minute, or round up to 5/10/15/30/60 minutes)
+- tables: add, rename, set the game (Snooker, Pool, Billiards...), set the rate per hour, remove
 
+Changes go live on every phone immediately. No redeploy needed. Then open **Print QR codes**.
+A table's QR code stays valid as long as the table exists. Rate changes only affect games started afterwards.
+
+`config.js` now only holds your Firebase keys and the first-run defaults.
+
+## Using it at another venue
+Each venue gets its own copy and its own Firebase project (steps 2.1 to 2.8 above), so their data and owner login are fully separate. Copy this folder, paste that venue's Firebase keys into `config.js`, put their owner email into `firestore.rules`, and deploy.
 
 To start the server manually
 python -m http.server 8080 --directory "c:\Users\SyedZaidi\Downloads\snooker-timer\snooker-timer"

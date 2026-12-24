@@ -1,16 +1,22 @@
-// ====== EDIT THIS FILE TO MATCH YOUR CLUB ======
+// ====== FIRST-RUN DEFAULTS + FIREBASE KEYS ======
+// Venue details (name, currency, tables, rates, payment methods) are edited inside the app:
+// Owner dashboard > Settings. The values below are only used until you save your own settings.
 const CONFIG = {
   shopName: "My Snooker Club",
   currency: "₹",
+  locale: "en-IN",                  // number/time format, e.g. en-US, en-GB
+  paymentMethods: ["Cash", "UPI"],  // buttons shown when taking payment
 
   // One line per table. "id" is used in the QR link (table.html?t=1).
   // Never change an id after you have printed its QR code.
   tables: [
-    { id: "1", name: "Table 1", ratePerHour: 200 },
-    { id: "2", name: "Table 2", ratePerHour: 200 },
-    { id: "3", name: "Table 3", ratePerHour: 100 },
-    { id: "4", name: "Table 4", ratePerHour: 100 },
+    { id: "1", name: "Table 1", game: "Snooker", ratePerHour: 200 },
+    { id: "2", name: "Table 2", game: "Snooker", ratePerHour: 200 },
+    { id: "3", name: "Table 3", game: "Pool", ratePerHour: 100 },
+    { id: "4", name: "Table 4", game: "Pool", ratePerHour: 100 },
   ],
+
+  nextTableId: 5, // internal counter so a deleted table's QR id is never reused
 
   // Billing: 1 = charge per minute. 15 = round up to the next 15 minutes. 30 = next 30 minutes.
   billingBlockMinutes: 1,

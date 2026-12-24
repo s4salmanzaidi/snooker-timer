@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Snooker table</title>
+<title>Table</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
@@ -20,29 +20,37 @@
 <script src="store.js"></script>
 <script>
 const id = new URLSearchParams(location.search).get("t");
-const cfg = Store.tableConfig(id);
 const view = $("#view");
-let waited = false, ticker, last = "";
+let cfg, waited = false, ticker, last = "", cur = { status: "missing", t: {} }, started = false;
 
-if (!cfg) {
-  view.innerHTML = `<h1>Unknown table</h1><p class="note">This QR code is not linked to a table. Please ask at the counter.</p>`;
-} else {
-  document.title = cfg.name + " | " + CONFIG.shopName;
-  Store.onTables((data, err) => {
-    if (!data) { draw("error", {}, err); return; }
-    const t = data[id] || null;
-    const key = JSON.stringify(t);
-    if (key === last) return;
-    last = key;
-    draw(t ? t.status : "missing", t || {});
-  });
-}
+// Settings (table names, rates, currency) come from the venue's saved settings.
+Store.onSettings(() => {
+  cfg = Store.tableConfig(id);
+  if (!cfg) {
+    view.innerHTML = `<h1>Unknown table</h1><p class="note">This QR code is not linked to a table. Please ask at the counter.</p>`;
+    return;
+  }
+  document.title = cfg.name + " | " + VENUE.shopName;
+  if (!started) {
+    started = true;
+    Store.onTables((data, err) => {
+      if (!data) { cur = { status: "error", t: {}, err }; draw(); return; }
+      const t = data[id] || null;
+      const key = JSON.stringify(t);
+      if (key === last) return;
+      last = key;
+      cur = { status: t ? t.status : "missing", t: t || {} };
+      draw();
+    });
+  } else draw(); // settings changed (e.g. rate): refresh the screen
+});
 
 function head() {
-  return `<p class="shop">${esc(CONFIG.shopName)}</p><h1>${esc(cfg.name)}</h1>`;
+  return `<p class="shop">${esc(VENUE.shopName)}</p><h1>${esc(cfg.name)}</h1>`;
 }
 
-function draw(status, t, err) {
+function draw() {
+  const { status, t } = cur;
   clearInterval(ticker);
   const rate = `<p class="shop">${money(cfg.ratePerHour)} per hour</p>`;
 
@@ -63,13 +71,19 @@ function draw(status, t, err) {
     waited = true;
     view.innerHTML = `${head()}<p class="note">Request sent. Waiting for the counter to approve. Keep this page open.</p>`;
   } else if (status === "running") {
-    view.innerHTML = `${head()}<div class="big num" id="timer">00:00:00</div>${rate}
-      <p class="note">Game in progress. The counter will stop the timer when you finish.</p>`;
-    const run = () => ($("#timer").textContent = clock(Date.now() - t.startedAt));
+    view.innerHTML = `${head()}<div class="big num" id="timer">00:00:00</div>
+      <div class="pay num" id="amount">${money(0)}</div>
+      <p class="shop">${money(t.ratePerHour)} per hour</p>
+      <p class="note">Game in progress. The amount goes up as you play. The counter will stop the timer when you finish.</p>`;
+    const run = () => {
+      const now = Date.now();
+      $("#timer").textContent = clock(now - t.startedAt);
+      $("#amount").textContent = money(Store.calcBill(t.startedAt, now, t.ratePerHour).amount);
+    };
     run(); ticker = setInterval(run, 1000);
   } else if (status === "stopped") {
     view.innerHTML = `${head()}<p>Time played: ${hm(t.minutes)}</p><div class="pay num">${money(t.amount)}</div>
-      <p class="note">Please pay at the counter by cash or UPI.</p>`;
+      <p class="note">Please pay at the counter.</p>`;
   } else if (status === "missing") {
     view.innerHTML = `${head()}<p class="note">This table is not ready yet. Please ask at the counter.</p>`;
   } else {

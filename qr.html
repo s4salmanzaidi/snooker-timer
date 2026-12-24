@@ -17,8 +17,12 @@
 <main id="out" class="qrgrid"></main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
 <script src="common.js"></script>
+<script src="store.js"></script>
 <script>
 const base = $("#base");
 base.value = localStorage.getItem("qr_base") || (location.protocol.startsWith("http") && !/localhost|127\./.test(location.hostname) ? location.origin : "");
@@ -27,17 +31,17 @@ function make() {
   if (!root) { base.focus(); return; }
   localStorage.setItem("qr_base", root);
   const out = $("#out"); out.innerHTML = "";
-  CONFIG.tables.forEach((t) => {
+  VENUE.tables.forEach((t) => {
     const url = root + "/table.html?t=" + encodeURIComponent(t.id);
     const card = document.createElement("div"); card.className = "qrcard";
-    card.innerHTML = `<h2>${esc(t.name)}</h2><p class="meta">Scan to start your game</p><div class="qr"></div><p class="meta">${esc(CONFIG.shopName)}</p>`;
+    card.innerHTML = `<h2>${esc(t.name)}</h2>${t.game ? `<p class="meta">${esc(t.game)}</p>` : ""}<p class="meta">Scan to start your game</p><div class="qr"></div><p class="meta">${esc(VENUE.shopName)}</p>`;
     out.appendChild(card);
     new QRCode(card.querySelector(".qr"), { text: url, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
   });
 }
 $("#make").onclick = make;
 $("#print").onclick = () => window.print();
-if (base.value) make();
+Store.onSettings(() => { if (base.value) make(); });
 </script>
 </body>
 </html>

@@ -19,6 +19,12 @@ service cloud.firestore {
         && request.resource.data.customerName.size() <= 30;
     }
 
+    // Venue settings (name, currency, tables, rates): anyone can read, only the owner can change.
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isOwner();
+    }
+
     // Money history: owner only.
     match /sessions/{sessionId} {
       allow read, write: if isOwner();
