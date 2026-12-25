@@ -3,7 +3,7 @@ const esc = (s) =>
   String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Live venue settings. Starts from config.js defaults; Store replaces it with the saved settings.
 const VENUE = JSON.parse(JSON.stringify({
-  locale: "en-IN", paymentMethods: ["Cash", "UPI"], nextTableId: 1, ...CONFIG, firebase: undefined,
+  locale: "en-IN", paymentMethods: ["Cash", "UPI"], nextTableId: 1, menu: [], ...CONFIG, firebase: undefined,
 }));
 const money = (n) => VENUE.currency + Number(n || 0).toLocaleString(VENUE.locale || "en-IN");
 const clock = (ms) => {

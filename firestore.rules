@@ -14,9 +14,27 @@ service cloud.firestore {
       // A customer (not signed in) may ONLY turn a free table into "requested".
       allow update: if resource.data.status == 'idle'
         && request.resource.data.status == 'requested'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'customerName', 'requestedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'customerName', 'requestedAt', 'requesterId'])
         && request.resource.data.customerName is string
-        && request.resource.data.customerName.size() <= 30;
+        && request.resource.data.customerName.size() <= 30
+        && request.resource.data.requesterId is string
+        && request.resource.data.requesterId.size() <= 40;
+
+      // Players at a table. Anyone can read the list. A customer may only ADD themselves
+      // (never edit or delete) while the table is running; the owner does everything else.
+      match /players/{playerId} {
+        allow read: if true;
+        allow write: if isOwner();
+        allow create: if get(/databases/$(database)/documents/tables/$(tableId)).data.status == 'running'
+          && playerId.size() <= 40
+          && request.resource.data.keys().hasOnly(['name', 'joinedAt'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 1
+          && request.resource.data.name.size() <= 30
+          && request.resource.data.joinedAt is number
+          && request.resource.data.joinedAt > request.time.toMillis() - 120000
+          && request.resource.data.joinedAt < request.time.toMillis() + 120000;
+      }
     }
 
     // Venue settings (name, currency, tables, rates): anyone can read, only the owner can change.

@@ -231,3 +231,87 @@ body.cust{
   .qrgrid{grid-template-columns:repeat(2,1fr)}
   .qrcard{box-shadow:none;border:1px solid #ccc}
 }
+
+/* ============ Players on a table ============ */
+.btn-sm{min-height:36px;padding:0 .8rem;font-size:.9rem;border-radius:10px}
+.plist{display:flex;flex-direction:column;gap:.5rem}
+.prow{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:.4rem .7rem;padding:.6rem .75rem;
+  background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.14);border-radius:var(--radius-sm)}
+.pinfo{display:flex;flex-direction:column;min-width:0}
+.pinfo .who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pamt{font:600 1.6rem/1 "Barlow Condensed",sans-serif;color:var(--gold)}
+.prow.owe{border-color:rgba(88,166,255,.55)}
+.prow.owe .pamt{color:#a9d3ff}
+.prow.owe .pbtns{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:.4rem}
+.prow.owe .pbtns .btn{flex:1}
+.prow.done{opacity:.7}
+.prow.done .pamt{color:var(--text)}
+.paid-tag{color:var(--green);font-weight:700}
+.ttop{display:flex;flex-direction:column;gap:.2rem}
+
+/* ============ Items on a bill ============ */
+.pitems{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding-top:.4rem;border-top:1px dashed rgba(255,255,255,.2)}
+.pitems .meta{flex:1;min-width:0}
+.mrow{grid-template-columns:2fr 1fr auto}
+.modal{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:1rem;
+  background:rgba(4,20,60,.6);backdrop-filter:blur(6px);animation:drop .2s var(--ease)}
+.modal[hidden]{display:none}
+.modal-card{width:min(520px,100%);max-height:92vh;overflow:auto;padding:1.2rem;
+  background:linear-gradient(160deg,rgba(40,90,170,.96),rgba(14,50,110,.98));border:1px solid rgba(255,255,255,.3);border-radius:22px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}
+.modal-head h2{font:700 1.9rem/1.05 "Barlow Condensed",sans-serif}
+.modal h3{margin:1.1rem 0 .5rem;font:600 1.05rem/1 "Barlow Condensed",sans-serif;letter-spacing:.07em;text-transform:uppercase;color:#bfe0ff}
+.menubtns{display:flex;flex-wrap:wrap;gap:.5rem}
+.menubtns .btn{min-height:42px}
+.custom{display:grid;grid-template-columns:2fr 1fr 70px auto;gap:.5rem}
+@media (max-width:480px){.custom{grid-template-columns:1fr 1fr}}
+.ilist{display:flex;flex-direction:column;gap:.45rem}
+.irow{display:grid;grid-template-columns:1fr auto auto auto;align-items:center;gap:.5rem;padding:.5rem .6rem;background:rgba(0,0,0,.2);border-radius:12px}
+.irow .qty{display:flex;align-items:center;gap:.35rem}
+.irow .qty b{min-width:1.4rem;text-align:center;font-size:1.2rem}
+.iamt{color:var(--gold);font-size:1.2rem}
+.itotals{margin:.9rem 0;padding:.7rem .9rem;background:rgba(0,0,0,.25);border-radius:14px;display:flex;flex-direction:column;gap:.25rem}
+.itotals>div{display:flex;justify-content:space-between}
+.itotals .grand{margin-top:.3rem;padding-top:.4rem;border-top:1px solid rgba(255,255,255,.25);font-size:1.15rem}
+.itotals .grand b{font-size:1.9rem;color:var(--gold)}
+
+/* customer itemised bill */
+.billcard{text-align:left;padding:.9rem 1.1rem;background:rgba(0,0,0,.26);border:1px solid var(--border);border-radius:var(--radius);display:flex;flex-direction:column;gap:.35rem}
+.billcard .bl{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
+.billcard .bl b{font:600 1.5rem/1 "Barlow Condensed",sans-serif}
+.billcard .total{margin-top:.3rem;padding-top:.5rem;border-top:1px solid rgba(255,255,255,.28);font-size:1.1rem}
+.billcard .total b{font-size:3rem;color:var(--gold);text-shadow:0 0 24px rgba(245,192,74,.45)}
+
+/* ============ Day summary control + History ============ */
+.dayctl{display:flex;flex-direction:column;justify-content:center;gap:.4rem;margin-left:auto;text-align:right;align-items:flex-end}
+.dayctl small{color:rgba(255,255,255,.8);font-size:.8rem}
+.history{max-width:980px;margin:1rem auto;padding:1.2rem 1.2rem 3rem;width:calc(100% - 1.6rem);animation:rise .35s var(--ease) both;
+  background:linear-gradient(135deg,rgba(255,255,255,.2),rgba(255,255,255,.08));backdrop-filter:blur(18px);
+  border:1px solid rgba(255,255,255,.3);border-radius:22px;box-shadow:0 12px 34px rgba(4,20,60,.35)}
+.hist-head,.hist-bar2{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.history h2{font:700 2rem/1.1 "Barlow Condensed",sans-serif}
+.history h3{margin:1.3rem 0 .5rem;font:600 1.05rem/1 "Barlow Condensed",sans-serif;letter-spacing:.07em;text-transform:uppercase;color:#bfe0ff}
+.chips{display:flex;flex-wrap:wrap;gap:.5rem;margin:.9rem 0 .6rem}
+.chip{min-height:38px;padding:0 1rem;border-radius:99px;border:1px solid rgba(255,255,255,.38);background:rgba(255,255,255,.12);color:#fff;font-weight:600;cursor:pointer;transition:background .15s}
+.chip:hover{background:rgba(255,255,255,.22)}
+.chip.on{background:#fff;color:#06306b;border-color:#fff}
+.hcustom{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.6rem;margin-bottom:.6rem}
+.hcustom .lbl{margin:0}
+.hcustom .field{min-height:40px}
+.htiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.6rem;margin-top:.6rem}
+.htiles .stat{background:rgba(0,0,0,.2)}
+.hrow{display:grid;grid-template-columns:1fr auto auto;gap:1rem;align-items:center;padding:.55rem .8rem;background:rgba(0,0,0,.18);border-radius:12px;margin-bottom:.35rem}
+.hrow b{font-size:1.35rem;color:var(--gold)}
+.hbill{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.65rem .8rem;background:rgba(0,0,0,.18);border-radius:12px;margin-bottom:.35rem}
+.hamt{display:flex;flex-direction:column;align-items:flex-end}
+.hamt b{font-size:1.4rem;color:var(--gold)}
+
+/* ============ Storage ============ */
+.storage{margin-top:2rem;padding:1rem 1.1rem;background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.22);border-radius:var(--radius)}
+.storage h3{margin-top:0}
+.stbar{height:10px;border-radius:99px;background:rgba(255,255,255,.18);overflow:hidden;margin:.5rem 0}
+.stbar i{display:block;height:100%;width:1%;border-radius:99px;background:var(--green);transition:width .4s var(--ease)}
+.stbar i[data-level=mid]{background:var(--gold)}
+.stbar i[data-level=high]{background:var(--red)}
+.delbox{display:flex;flex-direction:column;gap:.7rem;margin-top:.9rem;padding:.9rem;background:rgba(242,87,75,.12);border:1px solid rgba(242,87,75,.45);border-radius:var(--radius-sm);align-items:flex-start}
+.delbox .lbl{width:100%;max-width:320px}

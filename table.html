@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2730%27 fill=%27%23111%27/%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2714%27 fill=%27%23fff%27/%3E%3Ctext x=%2732%27 y=%2739%27 font-size=%2720%27 font-family=%27Arial%27 font-weight=%27bold%27 text-anchor=%27middle%27%3E8%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="cust">
@@ -21,7 +22,16 @@
 <script>
 const id = new URLSearchParams(location.search).get("t");
 const view = $("#view");
-let cfg, waited = false, ticker, last = "", cur = { status: "missing", t: {} }, started = false;
+const PID_KEY = "cue_pid_" + id;
+// Who am I at this table? Live: remembered on this phone. Local demo: remembered per browser TAB,
+// so two tabs of the same browser behave like two different people.
+const pidStore = () => (Store.demo ? sessionStorage : localStorage);
+const getPid = () => { try { return pidStore().getItem(PID_KEY) || ""; } catch (e) { return ""; } };
+const setPid = (v) => { try { pidStore().setItem(PID_KEY, v); } catch (e) {} };
+const newPid = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+let cfg, waited = false, paidNote = false, ticker, lastT = "", lastP = "", started = false;
+let cur = { status: "missing", t: {} }, players = [];
 
 // Settings (table names, rates, currency) come from the venue's saved settings.
 Store.onSettings(() => {
@@ -37,9 +47,16 @@ Store.onSettings(() => {
       if (!data) { cur = { status: "error", t: {}, err }; draw(); return; }
       const t = data[id] || null;
       const key = JSON.stringify(t);
-      if (key === last) return;
-      last = key;
+      if (key === lastT) return;
+      lastT = key;
       cur = { status: t ? t.status : "missing", t: t || {} };
+      draw();
+    });
+    Store.onPlayers(id, (list) => {
+      const key = JSON.stringify(list);
+      if (key === lastP) return;
+      lastP = key;
+      players = list.slice().sort((a, b) => a.joinedAt - b.joinedAt);
       draw();
     });
   } else draw(); // settings changed (e.g. rate): refresh the screen
@@ -49,41 +66,93 @@ function head() {
   return `<p class="shop">${esc(VENUE.shopName)}</p><h1>${esc(cfg.name)}</h1>`;
 }
 
+function whoIsPlaying() {
+  const names = players.filter((p) => !p.leftAt).map((p) => esc(p.name || "Guest"));
+  return names.length ? `<p class="note">Playing now (${names.length}): ${names.join(", ")}</p>` : "";
+}
+
+// A small itemised bill: table time, each item, total. Live rows have ids so the timer can update them.
+function billCard(me, timeAmt, live) {
+  const items = me.items || [];
+  const rows = items.map((i) => `<div class="bl"><span>${i.qty} × ${esc(i.name)}</span><b class="num">${money(i.price * i.qty)}</b></div>`).join("");
+  const total = timeAmt + Store.itemsTotal(me);
+  return `<div class="billcard">
+    <div class="bl"><span>Table time${live ? " (so far)" : ""}</span><b class="num"${live ? ' id="tAmt"' : ""}>${money(timeAmt)}</b></div>
+    ${rows}
+    <div class="bl total"><span>${live ? "Total so far" : "Total"}</span><b class="num"${live ? ' id="amount"' : ""}>${money(total)}</b></div>
+  </div>`;
+}
+
 function draw() {
+  if (!cfg) return;
   const { status, t } = cur;
+  const kept = $("#name") ? $("#name").value : "";
   clearInterval(ticker);
   const rate = `<p class="shop">${money(cfg.ratePerHour)} per hour</p>`;
+  const me = players.find((p) => p.id === getPid());
+  if (me && me.paid) paidNote = true;
 
   if (status === "idle") {
-    const declined = waited
+    const declined = waited && !paidNote
       ? `<p class="note">The counter did not approve this request. Please ask at the counter.</p>` : "";
-    waited = false;
-    view.innerHTML = `${head()}${rate}${declined}
+    const thanks = paidNote ? `<p class="note">Thank you! Your payment was received.</p>` : "";
+    waited = false; paidNote = false;
+    view.innerHTML = `${head()}${rate}${thanks}${declined}
       <input id="name" class="field" placeholder="Your name (optional)" maxlength="30" autocomplete="given-name">
       <button id="go" class="btn btn-light btn-full">Request to start</button>
       <p class="shop">The timer starts when the counter approves.</p>`;
+    $("#name").value = kept;
     $("#go").onclick = async (e) => {
       e.target.disabled = true;
-      try { waited = true; await Store.requestStart(id, $("#name").value); }
+      const pid = newPid(); setPid(pid);
+      try { waited = true; await Store.requestStart(id, $("#name").value, pid); }
       catch (x) { waited = false; e.target.disabled = false; alert("Could not send the request. Please check your internet and try again."); }
     };
   } else if (status === "requested") {
     waited = true;
-    view.innerHTML = `${head()}<p class="note">Request sent. Waiting for the counter to approve. Keep this page open.</p>`;
-  } else if (status === "running") {
-    view.innerHTML = `${head()}<div class="big num" id="timer">00:00:00</div>
-      <div class="pay num" id="amount">${money(0)}</div>
-      <p class="shop">${money(t.ratePerHour)} per hour</p>
-      <p class="note">Game in progress. The amount goes up as you play. The counter will stop the timer when you finish.</p>`;
-    const run = () => {
-      const now = Date.now();
-      $("#timer").textContent = clock(now - t.startedAt);
-      $("#amount").textContent = money(Store.calcBill(t.startedAt, now, t.ratePerHour).amount);
-    };
-    run(); ticker = setInterval(run, 1000);
-  } else if (status === "stopped") {
-    view.innerHTML = `${head()}<p>Time played: ${hm(t.minutes)}</p><div class="pay num">${money(t.amount)}</div>
-      <p class="note">Please pay at the counter.</p>`;
+    const mine = t.requesterId && t.requesterId === getPid();
+    view.innerHTML = `${head()}<p class="note">${mine
+      ? "Request sent. Waiting for the counter to approve. Keep this page open."
+      : "Someone at this table has asked to start. Once the counter approves, you will be able to join the game from this page."}</p>`;
+  } else if (status === "running" || status === "stopped") {
+    waited = false;
+    if (me && me.paid) {
+      view.innerHTML = `${head()}<p>Time played: ${hm(me.minutes)}</p>${billCard(me, me.amount, false)}
+        <p class="note">Paid (${esc(me.method)}). Thank you!</p>`;
+    } else if (me && me.leftAt) {
+      view.innerHTML = `${head()}<p>Time played: ${hm(me.minutes)}</p>${billCard(me, me.amount, false)}
+        <p class="note">Please pay this amount at the counter.</p>`;
+    } else if (me) {
+      view.innerHTML = `${head()}<p class="shop">${esc(me.name || "Guest")}'s game</p><div class="big num" id="timer">00:00:00</div>
+        ${billCard(me, 0, true)}
+        <p class="shop">${money(t.ratePerHour)} per hour, shared fairly with the players at the table</p>
+        ${whoIsPlaying()}
+        <p class="note">Your bill goes up as you play. Anything you order is added here. The counter will stop your game when you finish.</p>`;
+      const run = () => {
+        const now = Date.now();
+        const time = Store.playerBill(players, me.id, now, t.ratePerHour).amount;
+        $("#timer").textContent = clock(now - me.joinedAt);
+        $("#tAmt").textContent = money(time);
+        $("#amount").textContent = money(time + Store.itemsTotal(me));
+      };
+      run(); ticker = setInterval(run, 1000);
+    } else if (status === "running") {
+      view.innerHTML = `${head()}${rate}${whoIsPlaying()}
+        <p class="note">A game is in progress. Join to get your own bill. The table time is shared fairly with the other players.</p>
+        <input id="name" class="field" placeholder="Your name" maxlength="30" autocomplete="given-name">
+        <button id="join" class="btn btn-light btn-full">Join this table</button>`;
+      $("#name").value = kept;
+      $("#join").onclick = async (e) => {
+        const name = $("#name").value.trim();
+        if (!name) { $("#name").focus(); return; }
+        e.target.disabled = true;
+        const pid = newPid(); setPid(pid);
+        try { await Store.joinTable(id, pid, name); }
+        catch (x) { e.target.disabled = false; alert("Could not join. Please check your internet and try again."); }
+      };
+    } else {
+      view.innerHTML = `${head()}<p class="note">This table is being settled at the counter. Please ask there.</p>`;
+    }
   } else if (status === "missing") {
     view.innerHTML = `${head()}<p class="note">This table is not ready yet. Please ask at the counter.</p>`;
   } else {

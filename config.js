@@ -16,6 +16,14 @@ const CONFIG = {
     { id: "4", name: "Table 4", game: "Pool", ratePerHour: 100 },
   ],
 
+  // Quick items the owner can add to a player's bill with one tap (editable in Settings).
+  menu: [
+    { name: "Cold drink", price: 40 },
+    { name: "Water bottle", price: 20 },
+    { name: "Chips", price: 20 },
+    { name: "Chocolate", price: 30 },
+  ],
+
   nextTableId: 5, // internal counter so a deleted table's QR id is never reused
 
   // Billing: 1 = charge per minute. 15 = round up to the next 15 minutes. 30 = next 30 minutes.

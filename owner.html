@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2730%27 fill=%27%23111%27/%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2714%27 fill=%27%23fff%27/%3E%3Ctext x=%2732%27 y=%2739%27 font-size=%2720%27 font-family=%27Arial%27 font-weight=%27bold%27 text-anchor=%27middle%27%3E8%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -22,17 +23,21 @@
 <div id="app" hidden>
   <header class="top">
     <div class="brand"><div><h1 id="shop"></h1><p id="today"></p></div></div>
-    <button id="collBtn" class="btn btn-ghost" aria-expanded="false">Today's summary ▾</button>
+    <button id="collBtn" class="btn btn-ghost" aria-expanded="false">Day summary ▾</button>
+    <button id="histBtn" class="btn btn-ghost">History</button>
     <button id="settingsBtn" class="btn btn-ghost">Settings</button>
     <button id="logout" class="btn btn-ghost" hidden>Sign out</button>
   </header>
   <div id="methodStats" class="breakdown" hidden>
     <div class="stat"><small>Today collected</small><b id="sTotal">₹0</b></div>
     <span id="methodTiles" style="display:contents"></span>
-    <div class="stat"><small>Games</small><b id="sCount">0</b></div>
+    <div class="stat"><small>Bills</small><b id="sCount">0</b></div>
+    <div class="dayctl"><small id="daySince"></small>
+      <button id="newDay" class="btn btn-sm">Start new day</button></div>
   </div>
-  <div id="demoBanner" class="banner" hidden>Demo mode: data stays in this browser only. Add your Firebase keys in config.js to go live (see SETUP.md).</div>
+  <div id="demoBanner" class="banner" hidden>Demo mode: data stays in this browser only and the live database is not touched. (On localhost, add ?live=1 to the address to use the real database.)</div>
   <div id="err" class="error" hidden></div>
+  <div id="storeWarn" class="banner" hidden></div>
   <section id="settings" class="settings" hidden>
     <h2>Venue settings</h2>
     <label class="lbl">Venue name<input id="fName" class="field" maxlength="60"></label>
@@ -51,6 +56,9 @@
         </select></label>
     </div>
     <label class="lbl">Payment methods (comma separated)<input id="fPay" class="field" placeholder="Cash, UPI, Card"></label>
+    <h3>Menu (quick items for bills)</h3>
+    <div id="fMenu"></div>
+    <button id="addMenu" class="btn btn-ghost">+ Add menu item</button>
     <h3>Tables</h3>
     <div id="fTables"></div>
     <button id="addTable" class="btn btn-ghost">+ Add table</button>
@@ -62,7 +70,76 @@
     </div>
     <p class="meta">Changing a rate only affects games started afterwards. A table's QR code stays valid as long as the table exists.</p>
   </section>
+  <section id="history" class="history" hidden>
+    <div class="hist-head">
+      <h2>Payment history</h2>
+      <button id="histBack" class="btn btn-ghost btn-sm">Back</button>
+    </div>
+    <div class="chips" id="hRange">
+      <button class="chip" data-r="today">Today</button>
+      <button class="chip" data-r="yesterday">Yesterday</button>
+      <button class="chip" data-r="week">Last 7 days</button>
+      <button class="chip" data-r="month">This month</button>
+      <button class="chip" data-r="lastmonth">Last month</button>
+      <button class="chip" data-r="custom">Pick dates</button>
+    </div>
+    <div id="hCustom" class="hcustom" hidden>
+      <label class="lbl">From<input id="hFrom" class="field" type="date"></label>
+      <label class="lbl">To<input id="hTo" class="field" type="date"></label>
+      <button id="hGo" class="btn btn-sm">Show</button>
+    </div>
+    <p id="hNote" class="meta"></p>
+    <div id="hTiles" class="htiles"></div>
+    <div class="hist-bar2"><h3>By day</h3><button id="hCsv" class="btn btn-ghost btn-sm">Download CSV</button></div>
+    <div id="hDays" class="hdays"></div>
+    <h3>All bills</h3>
+    <div id="hList" class="hlist"></div>
+    <button id="hMore" class="btn btn-ghost btn-full" hidden>Show more</button>
+
+    <div class="storage">
+      <h3>Storage</h3>
+      <p id="stLine" class="meta">Checking...</p>
+      <div class="stbar"><i id="stFill"></i></div>
+      <p class="meta">Only payment records grow over time. Tables, menu and settings stay. Deleting is permanent, so a CSV backup is required first.</p>
+      <div class="hcustom">
+        <label class="lbl">Delete records older than
+          <select id="delRange" class="field">
+            <option value="365">1 year</option><option value="180">6 months</option>
+            <option value="90">3 months</option><option value="30">1 month</option>
+            <option value="all">Everything (all records)</option>
+          </select></label>
+        <button id="delPrev" class="btn btn-ghost btn-sm">Review records</button>
+      </div>
+      <div id="delBox" class="delbox" hidden>
+        <p id="delInfo"></p>
+        <button id="delCsv" class="btn btn-ghost btn-sm">1. Download backup (CSV)</button>
+        <label class="lbl">2. Type DELETE to confirm<input id="delType" class="field" autocomplete="off" placeholder="DELETE"></label>
+        <button id="delGo" class="btn btn-red btn-sm" disabled>3. Delete these records</button>
+        <p id="delHint" class="meta"></p>
+      </div>
+    </div>
+  </section>
   <main id="grid" class="grid"></main>
+</div>
+
+<div id="itemModal" class="modal" hidden>
+  <div class="modal-card">
+    <header class="modal-head"><div><h2 id="itemTitle"></h2><p class="meta" id="itemSub"></p></div>
+      <button class="btn btn-ghost btn-sm" data-m="close" aria-label="Close">✕</button></header>
+    <h3>Quick add</h3>
+    <div id="menuBtns" class="menubtns"></div>
+    <h3>Custom item</h3>
+    <div class="custom">
+      <input id="cName" class="field" placeholder="Item name" maxlength="30">
+      <input id="cPrice" class="field" type="number" min="0" step="any" placeholder="Price">
+      <input id="cQty" class="field" type="number" min="1" step="1" value="1" aria-label="Quantity">
+      <button class="btn btn-sm" data-m="custom">Add</button>
+    </div>
+    <h3>On this bill</h3>
+    <div id="itemList" class="ilist"></div>
+    <div id="itemTotals" class="itotals"></div>
+    <button class="btn btn-full" data-m="close">Done</button>
+  </div>
 </div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -72,10 +149,10 @@
 <script src="common.js"></script>
 <script src="store.js"></script>
 <script>
-let tables = {}, loaded = false;
-let cache = {};
+let tables = {}, loaded = false, playersBy = {}, playerCount = {}, lastStatus = {}, stopPlayerSubs = [];
+let cache = {}, modal = null;
 let firstLoad = true;
-let stopTables, stopSessions, stopSettings, ticker, sessionList = [];
+let stopTables, stopSessions, stopSettings, stopDay, dayStart = null, ticker, sessionList = [];
 
 $("#demoBanner").hidden = !Store.demo;
 $("#logout").hidden = Store.demo;
@@ -89,21 +166,7 @@ $("#loginBtn").onclick = async () => {
 $("#password").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#loginBtn").click(); });
 $("#logout").onclick = () => Store.logout();
 
-Store.onAuth((user) => {
-  $("#login").hidden = !!user;
-  $("#app").hidden = !user;
-  if (stopTables) stopTables();
-  if (stopSessions) stopSessions();
-  if (stopSettings) stopSettings();
-  clearInterval(ticker);
-  if (!user) return;
-  firstLoad = true; cache = {};
-  stopSettings = Store.onSettings(onSettings);
-  stopTables = Store.onTables(onTables);
-  const d = new Date(); d.setHours(0, 0, 0, 0);
-  stopSessions = Store.onSessions(d.getTime(), onSessions);
-  ticker = setInterval(tick, 1000);
-});
+// (sign-in setup runs at the very end of this script, once every function and constant below exists)
 
 // ---- table cards ----
 function onSettings() {
@@ -114,8 +177,25 @@ function onSettings() {
   buildCards();
   Store.ensureTables().catch(() => {});
   firstLoad = true; // do not beep for requests that were already waiting
+  subscribePlayers();
   if (loaded) onTables(tables);
   onSessions(sessionList);
+}
+
+// One live list of players per table (customers join a running table on their own).
+function subscribePlayers() {
+  stopPlayerSubs.forEach((f) => f()); stopPlayerSubs = [];
+  VENUE.tables.forEach((cfg) => {
+    stopPlayerSubs.push(Store.onPlayers(cfg.id, (list) => {
+      const before = playerCount[cfg.id];
+      playerCount[cfg.id] = list.length;
+      playersBy[cfg.id] = list.slice().sort((a, b) => a.joinedAt - b.joinedAt);
+      if (before >= 1 && list.length > before) beep(); // someone joined a running table
+      refreshCard(cfg);
+      if (modal && modal.tid === cfg.id) renderItemModal();
+      tick();
+    }));
+  });
 }
 
 function buildCards() {
@@ -128,6 +208,15 @@ function buildCards() {
   });
 }
 
+function refreshCard(cfg) {
+  const t = tables[cfg.id] || { status: "idle" };
+  const pl = playersBy[cfg.id] || [];
+  const key = JSON.stringify([t, pl]);
+  if (cache[cfg.id] === key) return;
+  cache[cfg.id] = key;
+  render(cfg, t, pl);
+}
+
 function onTables(data, err) {
   if (!data) { $("#err").hidden = false; $("#err").textContent = "Cannot load tables: " + (err && err.message); return; }
   $("#err").hidden = true;
@@ -135,18 +224,46 @@ function onTables(data, err) {
   let newRequest = false;
   VENUE.tables.forEach((cfg) => {
     const t = data[cfg.id] || { status: "idle" };
-    const key = JSON.stringify(t);
-    if (cache[cfg.id] === key) return;
-    if (!firstLoad && t.status === "requested" && (cache[cfg.id] || "").indexOf('"requested"') === -1) newRequest = true;
-    cache[cfg.id] = key;
-    render(cfg, t);
+    if (!firstLoad && t.status === "requested" && lastStatus[cfg.id] !== "requested") newRequest = true;
+    lastStatus[cfg.id] = t.status;
+    refreshCard(cfg);
   });
   firstLoad = false;
   tick();
   if (newRequest) beep();
 }
 
-function render(cfg, t) {
+function payButtons(id, pid) {
+  return (VENUE.paymentMethods || []).map((m) =>
+    `<button class="btn btn-blue btn-sm" data-act="pay" data-method="${esc(m)}" data-id="${id}" data-pid="${esc(pid)}">${esc(m)}</button>`).join("");
+}
+
+function itemsLine(p) {
+  const items = p.items || [];
+  return items.length ? items.map((i) => `${i.qty}× ${esc(i.name)}`).join(", ") : "No items";
+}
+
+function playerRow(cfg, t, p) {
+  const name = esc(p.name || "Guest");
+  const it = Store.itemsTotal(p);
+  const itemsBtn = `<div class="pitems"><span class="meta">${itemsLine(p)}${it ? " · " + money(it) : ""}</span>
+    <button class="btn btn-ghost btn-sm" data-act="items" data-id="${cfg.id}" data-pid="${esc(p.id)}">+ Items</button></div>`;
+  if (p.paid) {
+    return `<div class="prow done"><div class="pinfo"><span class="who">${name}</span><small class="meta">${hm(p.minutes)} · paid ${esc(p.method)}</small></div>
+      <b class="pamt num">${money(p.amount + it)}</b><span class="paid-tag">✓</span>
+      ${it ? `<div class="pitems"><span class="meta">${itemsLine(p)}</span></div>` : ""}</div>`;
+  }
+  if (p.leftAt) {
+    return `<div class="prow owe"><div class="pinfo"><span class="who">${name}</span>
+      <small class="meta">${hm(p.minutes)}${p.billedMinutes !== p.minutes ? " (billed " + hm(p.billedMinutes) + ")" : ""} ${money(p.amount)}${it ? " + items " + money(it) : ""} · to pay</small></div>
+      <b class="pamt num">${money(p.amount + it)}</b>${itemsBtn}<div class="pbtns">${payButtons(cfg.id, p.id)}</div></div>`;
+  }
+  return `<div class="prow"><div class="pinfo"><span class="who">${name}</span><small class="meta">joined ${timeOf(p.joinedAt)}</small></div>
+    <b class="pamt num" data-pl="${esc(p.id)}" data-tid="${cfg.id}">${money(it)}</b>
+    <button class="btn btn-red btn-sm" data-act="stopp" data-id="${cfg.id}" data-pid="${esc(p.id)}">Stop</button>${itemsBtn}</div>`;
+}
+
+function render(cfg, t, players) {
   const el = document.getElementById("card-" + cfg.id);
   if (!el) return;
   el.dataset.status = t.status;
@@ -156,15 +273,17 @@ function render(cfg, t) {
     body = `<div><p class="who">Wants to start playing</p><p class="meta">${who} ${t.requestedAt ? "asked at " + timeOf(t.requestedAt) : ""}</p></div>
       <div class="row"><button class="btn" data-act="approve" data-id="${cfg.id}">Approve</button>
       <button class="btn btn-ghost" data-act="reject" data-id="${cfg.id}">Reject</button></div>`;
-  } else if (t.status === "running") {
-    body = `<div><div class="timer num" data-timer data-start="${t.startedAt}">00:00:00</div>
-      <p class="sofar">So far <b class="num" data-sofar data-start="${t.startedAt}" data-rate="${t.ratePerHour}">₹0</b></p></div>
-      <p class="meta">${who} Started ${timeOf(t.startedAt)}</p>
-      <button class="btn btn-red btn-full" data-act="stop" data-id="${cfg.id}">Stop timer</button>`;
-  } else if (t.status === "stopped") {
-    body = `<div><p class="meta">Played ${hm(t.minutes)}${t.billedMinutes !== t.minutes ? " (billed " + hm(t.billedMinutes) + ")" : ""} at ${money(t.ratePerHour)}/hr</p>
-      <p class="bill">${money(t.amount)}</p><p class="meta">${who} to pay</p></div>
-      <div class="row">${(VENUE.paymentMethods || []).map((m) => `<button class="btn btn-blue" data-act="pay" data-method="${esc(m)}" data-id="${cfg.id}">Paid ${esc(m)}</button>`).join("")}</div>`;
+  } else if (t.status === "running" || t.status === "stopped") {
+    const active = players.filter((p) => !p.leftAt);
+    const top = t.status === "running"
+      ? `<div class="ttop"><div class="timer num" data-timer data-start="${t.startedAt}">00:00:00</div>
+         <p class="sofar">${active.length} playing · table total <b class="num" data-total data-tid="${cfg.id}">${money(0)}</b></p></div>`
+      : `<p class="meta">Game over. Collect payment from each player.</p>`;
+    const rows = players.length ? players.map((p) => playerRow(cfg, t, p)).join("")
+      : `<p class="muted">No players recorded.</p><button class="btn btn-ghost btn-sm" data-act="reset" data-id="${cfg.id}">Reset table</button>`;
+    const stopAll = active.length > 1
+      ? `<button class="btn btn-red btn-full" data-act="stopall" data-id="${cfg.id}">Stop all ${active.length} players</button>` : "";
+    body = `${top}<div class="plist">${rows}</div>${stopAll}`;
   } else {
     body = `<p class="muted">Free. Waiting for a customer to scan the QR code.</p>`;
   }
@@ -174,23 +293,52 @@ function render(cfg, t) {
 function tick() {
   const now = Date.now();
   document.querySelectorAll("[data-timer]").forEach((e) => (e.textContent = clock(now - +e.dataset.start)));
-  document.querySelectorAll("[data-sofar]").forEach((e) => (e.textContent = money(Store.calcBill(+e.dataset.start, now, +e.dataset.rate).amount)));
+  document.querySelectorAll("[data-pl]").forEach((e) => {
+    const t = tables[e.dataset.tid], pl = playersBy[e.dataset.tid] || [];
+    if (t) { const p = pl.find((x) => x.id === e.dataset.pl); e.textContent = money(Store.playerBill(pl, e.dataset.pl, now, t.ratePerHour).amount + Store.itemsTotal(p)); }
+  });
+  if (modal) renderItemTotals();
+  document.querySelectorAll("[data-total]").forEach((e) => {
+    const t = tables[e.dataset.tid], pl = playersBy[e.dataset.tid] || [];
+    if (t) e.textContent = money(pl.reduce((a, p) => a + (p.leftAt ? p.amount : Store.playerBill(pl, p.id, now, t.ratePerHour).amount) + Store.itemsTotal(p), 0));
+  });
 }
 
 $("#grid").addEventListener("click", async (e) => {
   const btn = e.target.closest("button[data-act]");
   if (!btn) return;
-  const id = btn.dataset.id, act = btn.dataset.act, t = tables[id], name = Store.tableConfig(id).name;
+  const id = btn.dataset.id, act = btn.dataset.act, pid = btn.dataset.pid, t = tables[id], pl = playersBy[id] || [];
+  const name = Store.tableConfig(id).name, player = pl.find((p) => p.id === pid);
   if (!t) return;
-  if (act === "stop" && !confirm("Stop the timer for " + name + "?")) return;
+  if (act === "items") { openItems(id, pid); return; }
+  if (act === "stopall" && !confirm("Stop everyone on " + name + "?")) return;
+  if (act === "reset" && !confirm("Reset " + name + " to free?")) return;
   btn.disabled = true;
   try {
-    if (act === "approve") await Store.approve(id);
+    if (act === "approve") await Store.approve(id, t);
     else if (act === "reject") await Store.reject(id);
-    else if (act === "stop") await Store.stop(id, t);
-    else await Store.markPaid(id, t, btn.dataset.method);
+    else if (act === "reset") await Store.resetTable(id);
+    else if (act === "stopp") await Store.stopPlayers(id, t, pl, [pid]);
+    else if (act === "stopall") await Store.stopPlayers(id, t, pl, pl.filter((p) => !p.leftAt).map((p) => p.id));
+    else if (act === "pay") await Store.markPaid(id, t, pl, pid, btn.dataset.method);
   } catch (err) { alert("Could not save: " + err.message); btn.disabled = false; }
 });
+
+// ---- day summary: counts from the saved "day start", reset only when the owner says so ----
+const midnight = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+function onDayStart(ms) {
+  if (ms == null) { Store.startNewDay(midnight()).catch(() => {}); return; } // first run: start from today 00:00
+  if (ms === dayStart) return;
+  dayStart = ms;
+  if (stopSessions) stopSessions();
+  sessionList = [];
+  stopSessions = Store.onSessions(ms, onSessions);
+  $("#daySince").textContent = "Counting since " + new Date(ms).toLocaleString(VENUE.locale || "en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
+$("#newDay").onclick = async () => {
+  if (!confirm("Start a new day?\n\nThe summary will go back to zero. Every payment stays saved in History.")) return;
+  try { await Store.startNewDay(Date.now()); } catch (e) { alert("Could not save: " + e.message); }
+};
 
 // ---- today's totals ----
 function onSessions(list) {
@@ -205,8 +353,227 @@ function onSessions(list) {
 $("#collBtn").onclick = () => {
   const box = $("#methodStats"); box.hidden = !box.hidden;
   $("#collBtn").setAttribute("aria-expanded", String(!box.hidden));
-  $("#collBtn").textContent = "Today's summary " + (box.hidden ? "▾" : "▴");
+  $("#collBtn").textContent = "Day summary " + (box.hidden ? "▾" : "▴");
 };
+
+// ---- payment history ----
+let hRange = "today", hRows = [], hShown = 0;
+const HPAGE = 200;
+const dayKey = (ms) => { const d = new Date(ms); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const timePart = (r) => (r.timeAmount != null ? r.timeAmount : r.amount - (r.itemsAmount || 0));
+const dayStartOf = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+
+function rangeFor(key) {
+  const t0 = dayStartOf(new Date()), day = 86400000;
+  if (key === "today") return [t0.getTime(), t0.getTime() + day];
+  if (key === "yesterday") return [t0.getTime() - day, t0.getTime()];
+  if (key === "week") return [t0.getTime() - 6 * day, t0.getTime() + day];
+  if (key === "month") return [new Date(t0.getFullYear(), t0.getMonth(), 1).getTime(), new Date(t0.getFullYear(), t0.getMonth() + 1, 1).getTime()];
+  if (key === "lastmonth") return [new Date(t0.getFullYear(), t0.getMonth() - 1, 1).getTime(), new Date(t0.getFullYear(), t0.getMonth(), 1).getTime()];
+  const f = $("#hFrom").valueAsDate, t = $("#hTo").valueAsDate;
+  if (!f || !t) return null;
+  const a = new Date(f.getUTCFullYear(), f.getUTCMonth(), f.getUTCDate()), b = new Date(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate());
+  return [a.getTime(), b.getTime() + day];
+}
+
+async function loadHistory() {
+  document.querySelectorAll("#hRange .chip").forEach((c) => c.classList.toggle("on", c.dataset.r === hRange));
+  $("#hCustom").hidden = hRange !== "custom";
+  const r = rangeFor(hRange);
+  if (!r) { $("#hNote").textContent = "Pick a From and To date, then tap Show."; return; }
+  $("#hNote").textContent = "Loading...";
+  try {
+    hRows = await Store.getSessions(r[0], r[1]);
+  } catch (e) { $("#hNote").textContent = "Could not load: " + e.message; return; }
+  const fmt = (ms) => new Date(ms).toLocaleDateString(VENUE.locale || "en-IN", { day: "numeric", month: "short", year: "numeric" });
+  $("#hNote").textContent = fmt(r[0]) + (r[1] - r[0] > 86400000 ? " to " + fmt(r[1] - 1) : "") + " · " + hRows.length + " bills";
+  hShown = HPAGE;
+  renderHistory();
+}
+
+function renderHistory() {
+  const sum = (f) => hRows.filter(f).reduce((a, x) => a + x.amount, 0);
+  const total = sum(() => true), items = hRows.reduce((a, x) => a + (x.itemsAmount || 0), 0);
+  const methods = [...new Set([...(VENUE.paymentMethods || []), ...hRows.map((x) => x.method)])];
+  const tile = (l, v) => `<div class="stat"><small>${esc(l)}</small><b class="num">${v}</b></div>`;
+  $("#hTiles").innerHTML = tile("Total collected", money(total)) + tile("Bills", hRows.length)
+    + tile("Table time", money(total - items)) + tile("Items", money(items))
+    + methods.map((m) => tile(m, money(sum((x) => String(x.method).toLowerCase() === String(m).toLowerCase())))).join("");
+
+  const byDay = {};
+  hRows.forEach((x) => { const k = dayKey(x.paidAt); (byDay[k] = byDay[k] || { ms: x.paidAt, n: 0, amt: 0 }); byDay[k].n++; byDay[k].amt += x.amount; });
+  const days = Object.entries(byDay).sort((a, b) => b[0].localeCompare(a[0]));
+  $("#hDays").innerHTML = days.length ? days.map(([, d]) => `<div class="hrow"><span>${new Date(d.ms).toLocaleDateString(VENUE.locale || "en-IN", { weekday: "short", day: "numeric", month: "short" })}</span><span class="meta">${d.n} bills</span><b class="num">${money(d.amt)}</b></div>`).join("") : `<p class="meta">No payments in this period.</p>`;
+
+  $("#hList").innerHTML = hRows.slice(0, hShown).map((x) => {
+    const items = (x.items || []).map((i) => `${i.qty}× ${esc(i.name)}`).join(", ");
+    return `<div class="hbill"><div><b class="who">${esc(x.customerName || "Guest")}</b> <span class="meta">${esc(x.tableName)} · ${new Date(x.paidAt).toLocaleString(VENUE.locale || "en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>
+      <div class="meta">${hm(x.minutes)} ${money(timePart(x))}${items ? " + " + items + " " + money(x.itemsAmount || 0) : ""}</div></div>
+      <div class="hamt"><b class="num">${money(x.amount)}</b><span class="meta">${esc(x.method)}</span></div></div>`;
+  }).join("");
+  $("#hMore").hidden = hRows.length <= hShown;
+}
+
+// spreadsheets run text starting with = + - @ as a formula, so neutralise customer-typed names
+const csvCell = (v) => { let t = String(v == null ? "" : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+function downloadCsv(rows) {
+  rows = rows || hRows;
+  if (!rows.length) { alert("Nothing to download for this period."); return false; }
+  const sorted = rows.slice().sort((x, y) => y.paidAt - x.paidAt);
+  const head = ["Date", "Time", "Table", "Player", "Minutes", "Rate per hour", "Table time amount", "Items amount", "Total", "Payment method", "Items"];
+  const lines = sorted.map((x) => {
+    const d = new Date(x.paidAt);
+    return [dayKey(x.paidAt), d.toTimeString().slice(0, 5), x.tableName, x.customerName || "Guest", x.minutes, x.ratePerHour,
+      timePart(x), x.itemsAmount || 0, x.amount, x.method, (x.items || []).map((i) => i.qty + " x " + i.name + " @" + i.price).join("; ")].map(csvCell).join(",");
+  });
+  const blob = new Blob(["\ufeff" + [head.map(csvCell).join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "payments_" + dayKey(sorted[sorted.length - 1].paidAt) + "_to_" + dayKey(sorted[0].paidAt) + ".csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  return true;
+}
+
+// ---- storage + free up space ----
+const FREE_BYTES = 1024 * 1024 * 1024, EST_BYTES_PER_BILL = 4300, DEL_MAX = 10000;
+let delRows = [], backedUp = false;
+
+async function refreshStorage() {
+  const n = await Store.countSessions().catch(() => null);
+  if (n == null) { $("#stLine").textContent = "Could not count saved bills. Check the real usage in the Firebase console (Firestore > Usage)."; $("#stFill").style.width = "0"; return; }
+  const bytes = n * EST_BYTES_PER_BILL, pct = bytes / FREE_BYTES * 100;
+  $("#stLine").textContent = n.toLocaleString() + " bills saved · about " + (bytes / 1048576).toFixed(1) + " MB of 1,024 MB free space (" + (pct < 0.1 ? "<0.1" : pct.toFixed(1)) + "%, estimated)";
+  $("#stFill").style.width = Math.min(100, Math.max(1, pct)) + "%";
+  $("#stFill").dataset.level = pct >= 80 ? "high" : pct >= 50 ? "mid" : "ok";
+  return pct;
+}
+async function checkStorageWarning() {
+  const pct = await refreshStorage();
+  const w = $("#storeWarn");
+  w.hidden = !(pct >= 80);
+  if (pct >= 80) w.textContent = "Storage is about " + Math.round(pct) + "% full. Open History > Storage, download a backup and delete old records.";
+}
+function cutoffFor(v) { return v === "all" ? Date.now() + 86400000 : Date.now() - (+v) * 86400000; }
+
+$("#delRange").onchange = () => { $("#delBox").hidden = true; delRows = []; };
+$("#delPrev").onclick = async () => {
+  $("#delBox").hidden = false; $("#delInfo").textContent = "Loading..."; $("#delGo").disabled = true; $("#delType").value = ""; backedUp = false;
+  try { delRows = await Store.oldSessions(cutoffFor($("#delRange").value), DEL_MAX); }
+  catch (e) { $("#delInfo").textContent = "Could not load: " + e.message; return; }
+  if (!delRows.length) {
+    $("#delInfo").textContent = "No saved payments are older than that, so there is nothing to delete. Choose a shorter period, or Everything, to remove recent records.";
+    $("#delCsv").hidden = true; $("#delType").closest("label").hidden = true; $("#delGo").hidden = true; $("#delHint").textContent = ""; return;
+  }
+  $("#delCsv").hidden = false; $("#delType").closest("label").hidden = false; $("#delGo").hidden = false;
+  const f = (ms) => new Date(ms).toLocaleDateString(VENUE.locale || "en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const total = delRows.reduce((a, x) => a + x.amount, 0);
+  $("#delInfo").textContent = delRows.length.toLocaleString() + " bills from " + f(delRows[0].paidAt) + " to " + f(delRows[delRows.length - 1].paidAt)
+    + " (" + money(total) + " collected), about " + (delRows.length * EST_BYTES_PER_BILL / 1048576).toFixed(1) + " MB."
+    + (delRows.length >= DEL_MAX ? " This is the oldest " + DEL_MAX.toLocaleString() + "; run it again afterwards for more." : "");
+  syncDelBtn();
+};
+$("#delCsv").onclick = () => { if (downloadCsv(delRows)) { backedUp = true; syncDelBtn(); } };
+const syncDelBtn = () => {
+  const typed = $("#delType").value.trim().toUpperCase() === "DELETE";
+  $("#delGo").disabled = !(backedUp && typed && delRows.length);
+  const todo = [];
+  if (!backedUp) todo.push("download the backup (step 1)");
+  if (!typed) todo.push("type DELETE (step 2)");
+  $("#delHint").textContent = delRows.length && todo.length ? "The delete button unlocks after you " + todo.join(" and ") + "." : "";
+};
+$("#delType").oninput = syncDelBtn;
+$("#delGo").onclick = async () => {
+  if (!confirm("Permanently delete " + delRows.length.toLocaleString() + " payment records?\n\nThis cannot be undone.")) return;
+  $("#delGo").disabled = true; $("#delInfo").textContent = "Deleting...";
+  try {
+    const n = await Store.removeSessions(delRows);
+    $("#delInfo").textContent = "Deleted " + n.toLocaleString() + " records. Space is freed within a few minutes.";
+  } catch (e) { $("#delInfo").textContent = "Stopped: " + e.message + " (the free plan allows 20,000 deletes a day; run it again tomorrow)."; }
+  delRows = []; backedUp = false; $("#delType").value = ""; $("#delHint").textContent = "";
+  checkStorageWarning(); loadHistory();
+};
+
+$("#histBtn").onclick = () => { showView("history"); loadHistory(); refreshStorage(); };
+$("#histBack").onclick = () => showView("grid");
+$("#hRange").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (!c) return; hRange = c.dataset.r; if (hRange === "custom") { document.querySelectorAll("#hRange .chip").forEach((x) => x.classList.toggle("on", x === c)); $("#hCustom").hidden = false; } else loadHistory(); });
+$("#hGo").onclick = loadHistory;
+$("#hMore").onclick = () => { hShown += HPAGE; renderHistory(); };
+$("#hCsv").onclick = () => downloadCsv();
+
+// ---- items on a player's bill ----
+const lineId = () => "i" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+function curPlayer() {
+  if (!modal) return null;
+  const t = tables[modal.tid], pl = playersBy[modal.tid] || [];
+  const p = pl.find((x) => x.id === modal.pid);
+  return t && p ? { t, pl, p } : null;
+}
+function openItems(tid, pid) { modal = { tid, pid }; $("#itemModal").hidden = false; renderItemModal(); }
+function closeItems() { modal = null; $("#itemModal").hidden = true; }
+
+function renderItemTotals() {
+  const c = curPlayer(); if (!c) return;
+  const time = c.p.leftAt ? c.p.amount : Store.playerBill(c.pl, c.p.id, Date.now(), c.t.ratePerHour).amount;
+  const it = Store.itemsTotal(c.p);
+  $("#itemTotals").innerHTML = `<div><span>Table time${c.p.leftAt ? "" : " (so far)"}</span><b class="num">${money(time)}</b></div>
+    <div><span>Items</span><b class="num">${money(it)}</b></div>
+    <div class="grand"><span>Total</span><b class="num">${money(time + it)}</b></div>`;
+}
+
+function renderItemModal() {
+  const c = curPlayer();
+  if (!c) { closeItems(); return; }
+  const locked = !!c.p.paid;
+  $("#itemTitle").textContent = c.p.name || "Guest";
+  $("#itemSub").textContent = Store.tableConfig(modal.tid).name + (locked ? " · already paid, items are locked" : "");
+  $("#menuBtns").innerHTML = (VENUE.menu || []).length
+    ? VENUE.menu.map((m, i) => `<button class="btn btn-ghost btn-sm" data-m="menu" data-i="${i}" ${locked ? "disabled" : ""}>${esc(m.name)} <span class="num">${money(m.price)}</span></button>`).join("")
+    : `<p class="meta">No menu yet. Add items in Settings, or use a custom item below.</p>`;
+  const items = c.p.items || [];
+  $("#itemList").innerHTML = items.length ? items.map((i) => `<div class="irow">
+      <div class="iname">${esc(i.name)}<small class="meta"> ${money(i.price)} each</small></div>
+      <div class="qty"><button class="btn btn-ghost btn-sm" data-m="minus" data-iid="${i.id}" ${locked ? "disabled" : ""}>−</button>
+        <b class="num">${i.qty}</b>
+        <button class="btn btn-ghost btn-sm" data-m="plus" data-iid="${i.id}" ${locked ? "disabled" : ""}>+</button></div>
+      <b class="num iamt">${money(i.price * i.qty)}</b>
+      <button class="btn btn-ghost btn-sm" data-m="del" data-iid="${i.id}" ${locked ? "disabled" : ""} aria-label="Remove">✕</button></div>`).join("")
+    : `<p class="meta">Nothing added yet.</p>`;
+  renderItemTotals();
+}
+
+async function saveItems(items) {
+  const c = curPlayer(); if (!c || c.p.paid) return;
+  try { await Store.setItems(modal.tid, modal.pid, items); }
+  catch (err) { alert("Could not save: " + err.message); }
+}
+function addLine(name, price, qty) {
+  const c = curPlayer(); if (!c) return;
+  const items = (c.p.items || []).map((x) => ({ ...x }));
+  const same = items.find((i) => i.name.toLowerCase() === name.toLowerCase() && i.price === price);
+  if (same) same.qty += qty; else items.push({ id: lineId(), name, price, qty });
+  return saveItems(items);
+}
+$("#itemModal").addEventListener("click", (e) => {
+  if (e.target.id === "itemModal") return closeItems();
+  const b = e.target.closest("[data-m]"); if (!b) return;
+  const c = curPlayer(); if (!c) return;
+  const m = b.dataset.m, items = (c.p.items || []).map((x) => ({ ...x }));
+  if (m === "close") closeItems();
+  else if (m === "menu") { const it = VENUE.menu[+b.dataset.i]; if (it) addLine(it.name, +it.price, 1); }
+  else if (m === "plus" || m === "minus" || m === "del") {
+    const line = items.find((i) => i.id === b.dataset.iid); if (!line) return;
+    if (m === "plus") line.qty += 1; else if (m === "minus") line.qty -= 1; else line.qty = 0;
+    saveItems(items.filter((i) => i.qty > 0));
+  } else if (m === "custom") {
+    const name = $("#cName").value.trim().slice(0, 30), price = parseFloat($("#cPrice").value), qty = parseInt($("#cQty").value, 10) || 1;
+    if (!name) { $("#cName").focus(); return; }
+    if (!(price >= 0)) { $("#cPrice").focus(); return; }
+    addLine(name, price, Math.max(1, qty));
+    $("#cName").value = ""; $("#cPrice").value = ""; $("#cQty").value = "1"; $("#cName").focus();
+  }
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && modal) closeItems(); });
 
 // ---- settings screen ----
 function tableRow(t) {
@@ -218,6 +585,14 @@ function tableRow(t) {
     <button class="btn btn-ghost t-del" title="Remove table">✕</button>`;
   return row;
 }
+function menuRow(m) {
+  const row = document.createElement("div");
+  row.className = "trow mrow";
+  row.innerHTML = `<input class="field m-name" placeholder="Item name" maxlength="30" value="${esc(m.name)}">
+    <input class="field m-price" type="number" min="0" step="any" placeholder="Price" value="${esc(m.price)}">
+    <button class="btn btn-ghost t-del" title="Remove item">✕</button>`;
+  return row;
+}
 function openSettings() {
   $("#fName").value = VENUE.shopName; $("#fCur").value = VENUE.currency;
   $("#fLocale").value = VENUE.locale || "en-IN"; $("#fBlock").value = String(VENUE.billingBlockMinutes || 1);
@@ -225,10 +600,15 @@ function openSettings() {
   const box = $("#fTables"); box.innerHTML = "";
   if (!$("#games")) { const d = document.createElement("datalist"); d.id = "games"; d.innerHTML = ["Snooker", "Pool", "Billiards", "Carrom", "Table tennis"].map((g) => `<option value="${g}">`).join(""); document.body.appendChild(d); }
   VENUE.tables.forEach((t) => box.appendChild(tableRow(t)));
+  $("#fMenu").innerHTML = "";
+  (VENUE.menu || []).forEach((m) => $("#fMenu").appendChild(menuRow(m)));
   $("#setErr").textContent = "";
-  $("#settings").hidden = false; $("#grid").hidden = true;
+  showView("settings");
 }
-function closeSettings() { $("#settings").hidden = true; $("#grid").hidden = false; }
+function showView(v) {
+  $("#grid").hidden = v !== "grid"; $("#settings").hidden = v !== "settings"; $("#history").hidden = v !== "history";
+}
+function closeSettings() { showView("grid"); }
 $("#settingsBtn").onclick = openSettings;
 $("#cancelSet").onclick = closeSettings;
 $("#addTable").onclick = () => {
@@ -236,6 +616,8 @@ $("#addTable").onclick = () => {
   const used = [...document.querySelectorAll("#fTables .trow")].filter((r) => !r.dataset.id).length;
   $("#fTables").appendChild(tableRow({ id: "", name: "Table " + (n + used), game: "", ratePerHour: "" }));
 };
+$("#addMenu").onclick = () => $("#fMenu").appendChild(menuRow({ name: "", price: "" }));
+$("#fMenu").addEventListener("click", (e) => { const b = e.target.closest(".t-del"); if (b) b.closest(".mrow").remove(); });
 $("#fTables").addEventListener("click", (e) => {
   const b = e.target.closest(".t-del"); if (!b) return;
   const row = b.closest(".trow"), id = row.dataset.id;
@@ -259,10 +641,18 @@ $("#saveSet").onclick = async () => {
     list.push({ id: row.dataset.id || String(next++), name: tn, game: row.querySelector(".t-game").value.trim(), ratePerHour: rate });
   }
   if (!list.length) return err("Add at least one table.");
+  const menu = [];
+  for (const row of document.querySelectorAll("#fMenu .mrow")) {
+    const mn = row.querySelector(".m-name").value.trim(), mp = parseFloat(row.querySelector(".m-price").value);
+    if (!mn && !row.querySelector(".m-price").value) continue; // ignore blank rows
+    if (!mn) return err("Every menu item needs a name.");
+    if (!(mp >= 0)) return err("Enter a price for " + mn + ".");
+    menu.push({ name: mn, price: mp });
+  }
   $("#saveSet").disabled = true;
   try {
     await Store.saveSettings({ shopName: name, currency: cur, locale: $("#fLocale").value, paymentMethods: methods,
-      billingBlockMinutes: +$("#fBlock").value, tables: list, nextTableId: next });
+      billingBlockMinutes: +$("#fBlock").value, menu, tables: list, nextTableId: next });
     closeSettings();
   } catch (e) { err("Could not save: " + e.message); }
   $("#saveSet").disabled = false;
@@ -281,6 +671,26 @@ function beep() {
     });
   } catch (e) {}
 }
+
+// ---- start: must stay last. In demo mode this runs immediately, so everything above must be defined ----
+Store.onAuth((user) => {
+  $("#login").hidden = !!user;
+  $("#app").hidden = !user;
+  if (stopTables) stopTables();
+  if (stopSessions) stopSessions();
+  if (stopSettings) stopSettings();
+  if (stopDay) stopDay();
+  dayStart = null; sessionList = [];
+  stopPlayerSubs.forEach((f) => f()); stopPlayerSubs = [];
+  clearInterval(ticker);
+  if (!user) return;
+  firstLoad = true; cache = {}; playersBy = {}; playerCount = {}; lastStatus = {};
+  stopSettings = Store.onSettings(onSettings);
+  stopTables = Store.onTables(onTables);
+  stopDay = Store.onDayStart(onDayStart);
+  checkStorageWarning();
+  ticker = setInterval(tick, 1000);
+});
 </script>
 </body>
 </html>
