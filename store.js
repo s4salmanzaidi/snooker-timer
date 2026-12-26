@@ -91,6 +91,7 @@ const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
         listeners.add(f); f();
         return () => listeners.delete(f);
       },
+      async createPlayer(tid, pid, fields) { return this.setPlayer(tid, pid, fields); },
       async setPlayer(tid, pid, fields) { const s = load("cue_players", {}); s[tid] = s[tid] || {}; s[tid][pid] = { ...(s[tid][pid] || {}), ...fields }; save("cue_players", s); },
       async clearPlayers(tid) { const s = load("cue_players", {}); delete s[tid]; save("cue_players", s); },
       onSettings(cb) {
@@ -149,6 +150,8 @@ const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
         );
       },
       setPlayer: (tid, pid, f) => db.collection("tables").doc(tid).collection("players").doc(pid).set(f, { merge: true }),
+      // A plain create (no merge): this is the one write a customer's phone makes, and the security rules allow exactly that.
+      createPlayer: (tid, pid, f) => db.collection("tables").doc(tid).collection("players").doc(pid).set(f),
       async clearPlayers(tid) {
         const snap = await db.collection("tables").doc(tid).collection("players").get();
         const batch = db.batch();
@@ -197,7 +200,7 @@ const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
     // customer: the first player asks the counter; everyone else joins a running table instantly
     requestStart: (id, name, pid) =>
       be.patch(id, { status: "requested", customerName: (name || "").trim().slice(0, 30), requestedAt: Date.now(), requesterId: pid }),
-    joinTable: (id, pid, name) => be.setPlayer(id, pid, { name: (name || "").trim().slice(0, 30), joinedAt: Date.now() }),
+    joinTable: (id, pid, name) => be.createPlayer(id, pid, { name: (name || "").trim().slice(0, 30), joinedAt: Date.now() }),
 
     // owner
     async approve(id, t) {

@@ -30,7 +30,7 @@ const getPid = () => { try { return pidStore().getItem(PID_KEY) || ""; } catch (
 const setPid = (v) => { try { pidStore().setItem(PID_KEY, v); } catch (e) {} };
 const newPid = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-let cfg, waited = false, paidNote = false, ticker, lastT = "", lastP = "", started = false;
+let cfg, addNew = false, waited = false, paidNote = false, ticker, lastT = "", lastP = "", started = false;
 let cur = { status: "missing", t: {} }, players = [];
 
 // Settings (table names, rates, currency) come from the venue's saved settings.
@@ -89,7 +89,10 @@ function draw() {
   const kept = $("#name") ? $("#name").value : "";
   clearInterval(ticker);
   const rate = `<p class="shop">${money(cfg.ratePerHour)} per hour</p>`;
-  const me = players.find((p) => p.id === getPid());
+  const me = addNew ? null : players.find((p) => p.id === getPid());
+  // Someone else on THIS phone wants to join the same table (the phone remembers the first player).
+  const another = status === "running" && me ? `<button id="another" class="btn btn-ghost btn-full">Someone else joining from this phone?</button>` : "";
+  const wireAnother = () => { const b = $("#another"); if (b) b.onclick = () => { addNew = true; draw(); }; };
   if (me && me.paid) paidNote = true;
 
   if (status === "idle") {
@@ -118,16 +121,16 @@ function draw() {
     waited = false;
     if (me && me.paid) {
       view.innerHTML = `${head()}<p>Time played: ${hm(me.minutes)}</p>${billCard(me, me.amount, false)}
-        <p class="note">Paid (${esc(me.method)}). Thank you!</p>`;
+        <p class="note">Paid (${esc(me.method)}). Thank you!</p>${another}`;
     } else if (me && me.leftAt) {
       view.innerHTML = `${head()}<p>Time played: ${hm(me.minutes)}</p>${billCard(me, me.amount, false)}
-        <p class="note">Please pay this amount at the counter.</p>`;
+        <p class="note">Please pay this amount at the counter.</p>${another}`;
     } else if (me) {
       view.innerHTML = `${head()}<p class="shop">${esc(me.name || "Guest")}'s game</p><div class="big num" id="timer">00:00:00</div>
         ${billCard(me, 0, true)}
         <p class="shop">${money(t.ratePerHour)} per hour, shared fairly with the players at the table</p>
         ${whoIsPlaying()}
-        <p class="note">Your bill goes up as you play. Anything you order is added here. The counter will stop your game when you finish.</p>`;
+        <p class="note">Your bill goes up as you play. Anything you order is added here. The counter will stop your game when you finish.</p>${another}`;
       const run = () => {
         const now = Date.now();
         const time = Store.playerBill(players, me.id, now, t.ratePerHour).amount;
@@ -147,8 +150,12 @@ function draw() {
         if (!name) { $("#name").focus(); return; }
         e.target.disabled = true;
         const pid = newPid(); setPid(pid);
-        try { await Store.joinTable(id, pid, name); }
-        catch (x) { e.target.disabled = false; alert("Could not join. Please check your internet and try again."); }
+        try { await Store.joinTable(id, pid, name); addNew = false; }
+        catch (x) {
+          e.target.disabled = false;
+          const why = x && x.code === "permission-denied" ? "The counter's rules refused this (check your phone's date and time are correct)." : "Please check your internet and try again.";
+          alert("Could not join. " + why + (x && x.code ? "\n\n(" + x.code + ")" : ""));
+        }
       };
     } else {
       view.innerHTML = `${head()}<p class="note">This table is being settled at the counter. Please ask there.</p>`;
@@ -158,6 +165,7 @@ function draw() {
   } else {
     view.innerHTML = `${head()}<p class="note">Cannot connect right now. Please check your internet and refresh.</p>`;
   }
+  wireAnother();
 }
 </script>
 </body>
