@@ -23,8 +23,10 @@
 <div id="app" hidden>
   <header class="top">
     <div class="brand"><div><h1 id="shop"></h1><p id="today"></p></div></div>
+    <button id="homeBtn" class="btn btn-ghost btn-icon" title="Home" aria-label="Home"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-6h4v6"/></svg></button>
     <button id="collBtn" class="btn btn-ghost" aria-expanded="false">Day summary ▾</button>
     <button id="histBtn" class="btn btn-ghost">History</button>
+    <button id="printBtn" class="btn btn-ghost">Print Bills</button>
     <button id="settingsBtn" class="btn btn-ghost">Settings</button>
     <button id="logout" class="btn btn-ghost" hidden>Sign out</button>
   </header>
@@ -41,6 +43,13 @@
   <section id="settings" class="settings" hidden>
     <h2>Venue settings</h2>
     <label class="lbl">Venue name<input id="fName" class="field" maxlength="60"></label>
+    <h3>Printed bill</h3>
+    <label class="lbl">Name on the bill<input id="fBillName" class="field" maxlength="60" placeholder="Same as venue name if empty"></label>
+    <label class="lbl">Address<input id="fAddr" class="field" maxlength="120"></label>
+    <div class="row2">
+      <label class="lbl">Phone (optional)<input id="fPhone" class="field" maxlength="30"></label>
+      <label class="lbl">Message at the bottom<input id="fFoot" class="field" maxlength="80"></label>
+    </div>
     <div class="row2">
       <label class="lbl">Currency symbol<input id="fCur" class="field" maxlength="5"></label>
       <label class="lbl">Number format
@@ -69,6 +78,16 @@
       <a class="btn btn-ghost" href="qr.html" target="_blank">Print QR codes</a>
     </div>
     <p class="meta">Changing a rate only affects games started afterwards. A table's QR code stays valid as long as the table exists.</p>
+  </section>
+  <section id="printPage" class="history" hidden>
+    <div class="hist-head">
+      <h2>Print bills</h2>
+      <div class="row"><button id="pRefresh" class="btn btn-ghost btn-sm">Refresh</button><button id="pBack" class="btn btn-ghost btn-sm">Back</button></div>
+    </div>
+    <p id="pNote" class="meta"></p>
+    <input id="pSearch" class="field" type="search" placeholder="Search by customer or table" autocomplete="off">
+    <div id="pList" class="hlist"></div>
+    <p class="meta">Shows today's paid bills. To print a bill before the customer has paid, use Print bill on the table card.</p>
   </section>
   <section id="history" class="history" hidden>
     <div class="hist-head">
@@ -245,18 +264,19 @@ function itemsLine(p) {
 
 function playerRow(cfg, t, p) {
   const name = esc(p.name || "Guest");
+  const printBtn = `<button class="btn btn-ghost btn-sm" data-act="print" data-id="${cfg.id}" data-pid="${esc(p.id)}">Print bill</button>`;
   const it = Store.itemsTotal(p);
   const itemsBtn = `<div class="pitems"><span class="meta">${itemsLine(p)}${it ? " · " + money(it) : ""}</span>
     <button class="btn btn-ghost btn-sm" data-act="items" data-id="${cfg.id}" data-pid="${esc(p.id)}">+ Items</button></div>`;
   if (p.paid) {
     return `<div class="prow done"><div class="pinfo"><span class="who">${name}</span><small class="meta">${hm(p.minutes)} · paid ${esc(p.method)}</small></div>
       <b class="pamt num">${money(p.amount + it)}</b><span class="paid-tag">✓</span>
-      ${it ? `<div class="pitems"><span class="meta">${itemsLine(p)}</span></div>` : ""}</div>`;
+      <div class="pitems"><span class="meta">${it ? itemsLine(p) : ""}</span>${printBtn}</div></div>`;
   }
   if (p.leftAt) {
     return `<div class="prow owe"><div class="pinfo"><span class="who">${name}</span>
       <small class="meta">${hm(p.minutes)}${p.billedMinutes !== p.minutes ? " (billed " + hm(p.billedMinutes) + ")" : ""} ${money(p.amount)}${it ? " + items " + money(it) : ""} · to pay</small></div>
-      <b class="pamt num">${money(p.amount + it)}</b>${itemsBtn}<div class="pbtns">${payButtons(cfg.id, p.id)}</div></div>`;
+      <b class="pamt num">${money(p.amount + it)}</b>${itemsBtn}<div class="pbtns">${printBtn}${payButtons(cfg.id, p.id)}</div></div>`;
   }
   return `<div class="prow"><div class="pinfo"><span class="who">${name}</span><small class="meta">joined ${timeOf(p.joinedAt)}</small></div>
     <b class="pamt num" data-pl="${esc(p.id)}" data-tid="${cfg.id}">${money(it)}</b>
@@ -311,6 +331,7 @@ $("#grid").addEventListener("click", async (e) => {
   const name = Store.tableConfig(id).name, player = pl.find((p) => p.id === pid);
   if (!t) return;
   if (act === "items") { openItems(id, pid); return; }
+  if (act === "print") { if (player) printBill(billFromPlayer(Store.tableConfig(id), t, player)); return; }
   if (act === "stopall" && !confirm("Stop everyone on " + name + "?")) return;
   if (act === "reset" && !confirm("Reset " + name + " to free?")) return;
   btn.disabled = true;
@@ -405,11 +426,11 @@ function renderHistory() {
   const days = Object.entries(byDay).sort((a, b) => b[0].localeCompare(a[0]));
   $("#hDays").innerHTML = days.length ? days.map(([, d]) => `<div class="hrow"><span>${new Date(d.ms).toLocaleDateString(VENUE.locale || "en-IN", { weekday: "short", day: "numeric", month: "short" })}</span><span class="meta">${d.n} bills</span><b class="num">${money(d.amt)}</b></div>`).join("") : `<p class="meta">No payments in this period.</p>`;
 
-  $("#hList").innerHTML = hRows.slice(0, hShown).map((x) => {
+  $("#hList").innerHTML = hRows.slice(0, hShown).map((x, i) => {
     const items = (x.items || []).map((i) => `${i.qty}× ${esc(i.name)}`).join(", ");
     return `<div class="hbill"><div><b class="who">${esc(x.customerName || "Guest")}</b> <span class="meta">${esc(x.tableName)} · ${new Date(x.paidAt).toLocaleString(VENUE.locale || "en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>
       <div class="meta">${hm(x.minutes)} ${money(timePart(x))}${items ? " + " + items + " " + money(x.itemsAmount || 0) : ""}</div></div>
-      <div class="hamt"><b class="num">${money(x.amount)}</b><span class="meta">${esc(x.method)}</span></div></div>`;
+      <div class="hamt"><b class="num">${money(x.amount)}</b><span class="meta">${esc(x.method)}</span><button class="btn btn-ghost btn-sm" data-print="${i}">Print</button></div></div>`;
   }).join("");
   $("#hMore").hidden = hRows.length <= hShown;
 }
@@ -496,10 +517,44 @@ $("#delGo").onclick = async () => {
 
 $("#histBtn").onclick = () => { showView("history"); loadHistory(); refreshStorage(); };
 $("#histBack").onclick = () => showView("grid");
+$("#homeBtn").onclick = () => showView("grid"); // back to the tables from anywhere
 $("#hRange").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (!c) return; hRange = c.dataset.r; if (hRange === "custom") { document.querySelectorAll("#hRange .chip").forEach((x) => x.classList.toggle("on", x === c)); $("#hCustom").hidden = false; } else loadHistory(); });
 $("#hGo").onclick = loadHistory;
+$("#hList").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-print]"); if (!b) return;
+  const s = hRows[+b.dataset.print]; if (s) printBill(billFromSession(s));
+});
 $("#hMore").onclick = () => { hShown += HPAGE; renderHistory(); };
 $("#hCsv").onclick = () => downloadCsv();
+
+// ---- Print Bills page: today's bills, print only (no income totals) ----
+let pRows = [];
+function renderPrintList() {
+  const q = $("#pSearch").value.trim().toLowerCase();
+  const shown = pRows.map((x, i) => ({ x, i })).filter(({ x }) => !q || ((x.customerName || "Guest") + " " + x.tableName).toLowerCase().includes(q));
+  $("#pList").innerHTML = shown.length ? shown.map(({ x, i }) => {
+    const items = (x.items || []).map((it) => `${it.qty}× ${esc(it.name)}`).join(", ");
+    return `<div class="hbill"><div><b class="who">${esc(x.customerName || "Guest")}</b> <span class="meta">${esc(x.tableName)} · paid ${timeOf(x.paidAt)}</span>
+      <div class="meta">${hm(x.minutes)}${items ? " · " + items : ""}</div></div>
+      <div class="hamt"><b class="num">${money(x.amount)}</b><button class="btn btn-sm" data-pp="${i}">Print</button></div></div>`;
+  }).join("") : `<p class="meta">${pRows.length ? "No bill matches your search." : "No paid bills yet today."}</p>`;
+}
+async function loadPrintPage() {
+  $("#pNote").textContent = "Loading...";
+  const r = rangeFor("today");
+  try { pRows = await Store.getSessions(r[0], r[1]); }
+  catch (e) { $("#pNote").textContent = "Could not load: " + e.message; return; }
+  $("#pNote").textContent = new Date().toLocaleDateString(VENUE.locale || "en-IN", { weekday: "long", day: "numeric", month: "short", year: "numeric" }) + " · " + pRows.length + " bills";
+  renderPrintList();
+}
+$("#printBtn").onclick = () => { $("#pSearch").value = ""; showView("print"); loadPrintPage(); };
+$("#pBack").onclick = () => showView("grid");
+$("#pRefresh").onclick = loadPrintPage;
+$("#pSearch").oninput = renderPrintList;
+$("#pList").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-pp]"); if (!b) return;
+  const s = pRows[+b.dataset.pp]; if (s) printBill(billFromSession(s));
+});
 
 // ---- items on a player's bill ----
 const lineId = () => "i" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -595,6 +650,8 @@ function menuRow(m) {
 }
 function openSettings() {
   $("#fName").value = VENUE.shopName; $("#fCur").value = VENUE.currency;
+  $("#fBillName").value = VENUE.billName || ""; $("#fAddr").value = VENUE.address || "";
+  $("#fPhone").value = VENUE.phone || ""; $("#fFoot").value = VENUE.billFooter || "";
   $("#fLocale").value = VENUE.locale || "en-IN"; $("#fBlock").value = String(VENUE.billingBlockMinutes || 1);
   $("#fPay").value = (VENUE.paymentMethods || []).join(", ");
   const box = $("#fTables"); box.innerHTML = "";
@@ -607,6 +664,7 @@ function openSettings() {
 }
 function showView(v) {
   $("#grid").hidden = v !== "grid"; $("#settings").hidden = v !== "settings"; $("#history").hidden = v !== "history";
+  $("#printPage").hidden = v !== "print";
 }
 function closeSettings() { showView("grid"); }
 $("#settingsBtn").onclick = openSettings;
@@ -651,12 +709,75 @@ $("#saveSet").onclick = async () => {
   }
   $("#saveSet").disabled = true;
   try {
-    await Store.saveSettings({ shopName: name, currency: cur, locale: $("#fLocale").value, paymentMethods: methods,
+    await Store.saveSettings({ shopName: name, billName: $("#fBillName").value.trim(), address: $("#fAddr").value.trim(),
+      phone: $("#fPhone").value.trim(), billFooter: $("#fFoot").value.trim(), currency: cur, locale: $("#fLocale").value, paymentMethods: methods,
       billingBlockMinutes: +$("#fBlock").value, menu, tables: list, nextTableId: next });
     closeSettings();
   } catch (e) { err("Could not save: " + e.message); }
   $("#saveSet").disabled = false;
 };
+
+// ---- printed bill (works on a normal printer or an 80mm receipt printer) ----
+const billNo = (ms) => "B" + Math.floor(ms / 1000).toString(36).toUpperCase().slice(-6);
+function billFromPlayer(cfg, t, p) {
+  return { no: billNo(p.paidAt || p.leftAt || Date.now()), tableName: cfg.name, game: cfg.game, name: p.name, start: p.joinedAt, end: p.leftAt,
+    minutes: p.minutes, billed: p.billedMinutes, rate: t.ratePerHour, timeAmt: p.amount, items: p.items || [],
+    method: p.paid ? p.method : "", paidAt: p.paid ? p.paidAt : 0 };
+}
+function billFromSession(s) {
+  const cfg = VENUE.tables.find((x) => x.id === s.tableId) || {};
+  return { no: billNo(s.paidAt), tableName: s.tableName, game: cfg.game, name: s.customerName, start: s.startedAt, end: s.endedAt,
+    minutes: s.minutes, billed: s.billedMinutes, rate: s.ratePerHour, timeAmt: timePart(s), items: s.items || [], method: s.method, paidAt: s.paidAt };
+}
+function billHtml(b) {
+  const loc = VENUE.locale || "en-IN";
+  const itemsAmt = b.items.reduce((a, i) => a + i.price * i.qty, 0), total = b.timeAmt + itemsAmt;
+  const when = b.paidAt || b.end || Date.now();
+  const date = new Date(when).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" });
+  const shared = b.end && b.start && b.end - b.start > ((b.minutes || 0) + 1) * 60000;
+  const kv = (k, v) => `<div class="kv"><span>${esc(k)}</span><span>${v}</span></div>`;
+  const rows = [`<div class="ln"><span>Table time (${esc(hm(b.billed || b.minutes || 0))})</span><b>${money(b.timeAmt)}</b></div>`]
+    .concat(b.items.map((i) => `<div class="ln"><span>${esc(i.name)}<br><small>${i.qty} × ${money(i.price)}</small></span><b>${money(i.price * i.qty)}</b></div>`)).join("");
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Bill ${esc(b.no)}</title><style>
+    @page { size: 80mm auto; margin: 4mm; }
+    * { box-sizing: border-box; }
+    body { width: 72mm; margin: 0 auto; font: 12px/1.4 "Courier New", Consolas, monospace; color: #000; background: #fff; }
+    .c { text-align: center; } h1 { font-size: 15px; margin: 0 0 2px; letter-spacing: .3px; } .sm { font-size: 11px; }
+    hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+    .kv, .ln { display: flex; justify-content: space-between; gap: 8px; } .kv span:last-child, .ln b { text-align: right; white-space: nowrap; }
+    .ln { margin: 2px 0; } small { font-size: 10.5px; }
+    .tot { font-size: 15px; font-weight: bold; display: flex; justify-content: space-between; margin: 2px 0; }
+    .stamp { text-align: center; font-weight: bold; border: 1px solid #000; padding: 3px; margin: 6px 0; letter-spacing: 1px; }
+  </style></head><body>
+    <div class="c"><h1>${esc(VENUE.billName || VENUE.shopName)}</h1>
+      ${VENUE.address ? `<div class="sm">${esc(VENUE.address)}</div>` : ""}${VENUE.phone ? `<div class="sm">Ph: ${esc(VENUE.phone)}</div>` : ""}</div>
+    <hr>
+    ${kv("Bill no.", esc(b.no))}${kv("Date", esc(date))}
+    ${kv("Customer", esc(b.name || "Guest"))}${kv("Table", esc(b.tableName) + (b.game ? " (" + esc(b.game) + ")" : ""))}
+    <hr>
+    ${b.start ? kv("Start", esc(timeOf(b.start))) : ""}${b.end ? kv("End", esc(timeOf(b.end))) : ""}
+    ${kv("Played", esc(hm(b.minutes || 0)))}${kv("Rate", money(b.rate) + " / hr")}
+    ${shared ? `<div class="sm">Table time is shared with other players.</div>` : ""}
+    <hr>
+    <div class="ln"><b>DESCRIPTION</b><b>AMOUNT</b></div>
+    ${rows}
+    <hr>
+    ${itemsAmt ? kv("Table time", money(b.timeAmt)) + kv("Items", money(itemsAmt)) : ""}
+    <div class="tot"><span>TOTAL</span><span>${money(total)}</span></div>
+    <div class="stamp">${b.paidAt ? "PAID - " + esc(String(b.method).toUpperCase()) : "PAYMENT PENDING"}</div>
+    <div class="c sm">${esc(VENUE.billFooter || "Thank you! Visit again.")}</div>
+  </body></html>`;
+}
+let printFrame;
+function printBill(b) {
+  if (printFrame) printFrame.remove();
+  printFrame = document.createElement("iframe");
+  printFrame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  document.body.appendChild(printFrame);
+  const d = printFrame.contentWindow.document;
+  d.open(); d.write(billHtml(b)); d.close();
+  setTimeout(() => { try { printFrame.contentWindow.focus(); printFrame.contentWindow.print(); } catch (e) { alert("Could not open the print window."); } }, 250);
+}
 
 // ---- sound when a customer asks to start ----
 function beep() {

@@ -3,6 +3,11 @@
 // Owner dashboard > Settings. The values below are only used until you save your own settings.
 const CONFIG = {
   shopName: "My Snooker Club",
+  // Printed on every bill. Edit them in Settings too.
+  billName: "ROYAL POOL CLUB & GAME ZONE",
+  address: "Transport nagar, Indore",
+  phone: "",
+  billFooter: "Thank you! Visit again.",
   currency: "₹",
   locale: "en-IN",                  // number/time format, e.g. en-US, en-GB
   paymentMethods: ["Cash", "UPI"],  // buttons shown when taking payment
