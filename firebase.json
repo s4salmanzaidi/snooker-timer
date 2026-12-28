@@ -1,6 +1,7 @@
 {
   "firestore": {
-    "rules": "firestore.rules"
+    "rules": "firestore.rules",
+    "location": "asia-south1"
   },
   "hosting": {
     "public": ".",
@@ -13,6 +14,7 @@
       "**/node_modules/**",
       "**/*.log",
       "SETUP.md",
+      "deploy.js",
       "firestore.rules"
     ],
     "cleanUrls": true

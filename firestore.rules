@@ -2,7 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // CHANGE THIS to the email you use to sign in as owner.
+    // deploy.js replaces this email with each store's ownerEmail from config.js.
     function isOwner() {
       return request.auth != null && request.auth.token.email == 'razahasan18@gmail.com';
     }

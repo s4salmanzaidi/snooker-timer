@@ -39,7 +39,12 @@ A table's QR code stays valid as long as the table exists. Rate changes only aff
 `config.js` now only holds your Firebase keys and the first-run defaults.
 
 ## Using it at another venue
-Each venue gets its own copy and its own Firebase project (steps 2.1 to 2.8 above), so their data and owner login are fully separate. Copy this folder, paste that venue's Firebase keys into `config.js`, put their owner email into `firestore.rules`, and deploy.
+Each venue gets its own Firebase project (steps 2.1, 2.3 and 2.4 above), so its data, owner login and web address are fully separate. All venues share this one folder:
+1. In `config.js`, add an entry to `STORES` keyed by the new project ID, with `ownerEmail`, `billName`, `address` and the web app keys.
+2. Deploy its rules and site: `node deploy.js <project id>`.
+
+After any code change, `node deploy.js all` updates every venue. Use this instead of `firebase deploy`.
+To test one venue on localhost, add `?venue=<project id>` (and `&live=1` for its real database).
 
 To start the server manually
 python -m http.server 8080 --directory "c:\Users\SyedZaidi\Downloads\snooker-timer\snooker-timer"
