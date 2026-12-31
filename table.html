@@ -26,8 +26,17 @@ const PID_KEY = "cue_pid_" + id;
 // Who am I at this table? Live: remembered on this phone. Local demo: remembered per browser TAB,
 // so two tabs of the same browser behave like two different people.
 const pidStore = () => (Store.demo ? sessionStorage : localStorage);
-const getPid = () => { try { return pidStore().getItem(PID_KEY) || ""; } catch (e) { return ""; } };
-const setPid = (v) => { try { pidStore().setItem(PID_KEY, v); } catch (e) {} };
+// One phone can hold several players (you plus the friends you add), so keep a list.
+const PIDS_KEY = "cue_pids_" + id;
+const getPids = () => {
+  try {
+    const list = JSON.parse(pidStore().getItem(PIDS_KEY));
+    if (Array.isArray(list)) return list;
+    const old = pidStore().getItem(PID_KEY); // saved by the earlier one-player version
+    return old ? [old] : [];
+  } catch (e) { return []; }
+};
+const savePids = (list) => { try { pidStore().setItem(PIDS_KEY, JSON.stringify(list.slice(-20))); } catch (e) {} };
 const newPid = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 let cfg, addNew = false, waited = false, paidNote = false, ticker, lastT = "", lastP = "", started = false;
@@ -72,15 +81,52 @@ function whoIsPlaying() {
 }
 
 // A small itemised bill: table time, each item, total. Live rows have ids so the timer can update them.
-function billCard(me, timeAmt, live) {
+function billCard(me, timeAmt, live, n) {
   const items = me.items || [];
   const rows = items.map((i) => `<div class="bl"><span>${i.qty} × ${esc(i.name)}</span><b class="num">${money(i.price * i.qty)}</b></div>`).join("");
   const total = timeAmt + Store.itemsTotal(me);
   return `<div class="billcard">
-    <div class="bl"><span>Table time${live ? " (so far)" : ""}</span><b class="num"${live ? ' id="tAmt"' : ""}>${money(timeAmt)}</b></div>
+    <div class="bl"><span>Table time${live ? " (so far)" : ""}</span><b class="num"${live ? ' id="tAmt' + n + '"' : ""}>${money(timeAmt)}</b></div>
     ${rows}
-    <div class="bl total"><span>${live ? "Total so far" : "Total"}</span><b class="num"${live ? ' id="amount"' : ""}>${money(total)}</b></div>
+    <div class="bl total"><span>${live ? "Total so far" : "Total"}</span><b class="num"${live ? ' id="amount' + n + '"' : ""}>${money(total)}</b></div>
   </div>`;
+}
+
+// One player added from this phone: their timer (while playing) and their own bill.
+function playerCard(p, n) {
+  const name = esc(p.name || "Guest");
+  if (!p.leftAt) return `<p class="shop">${name}'s game</p><div class="big num" id="timer${n}">00:00:00</div>${billCard(p, 0, true, n)}`;
+  return `<p class="shop">${name}'s game</p><p>Time played: ${hm(p.minutes)}</p>${billCard(p, p.amount, false, n)}
+    <p class="note">${p.paid ? `Paid (${esc(p.method)}). Thank you!` : "Please pay this amount at the counter."}</p>`;
+}
+
+// Everyone added from this phone, with one total to pay for the group.
+function drawMine(mine, status, t) {
+  const playing = mine.some((p) => !p.leftAt);
+  view.innerHTML = `${head()}${mine.map(playerCard).join("")}
+    ${mine.length > 1 ? `<div class="billcard"><div class="bl total"><span>Still to pay, your ${mine.length} players</span><b class="num" id="gTotal"></b></div></div>` : ""}
+    ${playing ? `<p class="shop">${money(t.ratePerHour)} per hour, shared fairly with the players at the table</p>
+    ${whoIsPlaying()}
+    <p class="note">The bill goes up as you play. Anything you order is added here. The counter will stop your game when you finish.</p>` : ""}
+    ${status === "running" ? `<button id="another" class="btn btn-ghost btn-full">Add a friend from this phone</button>` : ""}`;
+  const b = $("#another");
+  if (b) b.onclick = () => { addNew = true; draw(); };
+  const run = () => {
+    const now = Date.now();
+    let due = 0;
+    mine.forEach((p, n) => {
+      const time = p.leftAt ? p.amount : Store.playerBill(players, p.id, now, t.ratePerHour).amount;
+      const total = time + Store.itemsTotal(p);
+      if (!p.paid) due += total;
+      if (p.leftAt) return;
+      $("#timer" + n).textContent = clock(now - p.joinedAt);
+      $("#tAmt" + n).textContent = money(time);
+      $("#amount" + n).textContent = money(total);
+    });
+    if (mine.length > 1) $("#gTotal").textContent = money(due);
+  };
+  run();
+  if (playing) ticker = setInterval(run, 1000);
 }
 
 function draw() {
@@ -89,11 +135,10 @@ function draw() {
   const kept = $("#name") ? $("#name").value : "";
   clearInterval(ticker);
   const rate = `<p class="shop">${money(cfg.ratePerHour)} per hour</p>`;
-  const me = addNew ? null : players.find((p) => p.id === getPid());
-  // Someone else on THIS phone wants to join the same table (the phone remembers the first player).
-  const another = status === "running" && me ? `<button id="another" class="btn btn-ghost btn-full">Someone else joining from this phone?</button>` : "";
-  const wireAnother = () => { const b = $("#another"); if (b) b.onclick = () => { addNew = true; draw(); }; };
-  if (me && me.paid) paidNote = true;
+  if (status !== "running") addNew = false;
+  const pids = getPids();
+  const mine = players.filter((p) => pids.includes(p.id));
+  if (mine.some((p) => p.paid)) paidNote = true;
 
   if (status === "idle") {
     const declined = waited && !paidNote
@@ -107,50 +152,34 @@ function draw() {
     $("#name").value = kept;
     $("#go").onclick = async (e) => {
       e.target.disabled = true;
-      const pid = newPid(); setPid(pid);
+      const pid = newPid(); savePids([pid]);
       try { waited = true; await Store.requestStart(id, $("#name").value, pid); }
       catch (x) { waited = false; e.target.disabled = false; alert("Could not send the request. Please check your internet and try again."); }
     };
   } else if (status === "requested") {
     waited = true;
-    const mine = t.requesterId && t.requesterId === getPid();
+    const mine = t.requesterId && pids.includes(t.requesterId);
     view.innerHTML = `${head()}<p class="note">${mine
       ? "Request sent. Waiting for the counter to approve. Keep this page open."
       : "Someone at this table has asked to start. Once the counter approves, you will be able to join the game from this page."}</p>`;
   } else if (status === "running" || status === "stopped") {
     waited = false;
-    if (me && me.paid) {
-      view.innerHTML = `${head()}<p>Time played: ${hm(me.minutes)}</p>${billCard(me, me.amount, false)}
-        <p class="note">Paid (${esc(me.method)}). Thank you!</p>${another}`;
-    } else if (me && me.leftAt) {
-      view.innerHTML = `${head()}<p>Time played: ${hm(me.minutes)}</p>${billCard(me, me.amount, false)}
-        <p class="note">Please pay this amount at the counter.</p>${another}`;
-    } else if (me) {
-      view.innerHTML = `${head()}<p class="shop">${esc(me.name || "Guest")}'s game</p><div class="big num" id="timer">00:00:00</div>
-        ${billCard(me, 0, true)}
-        <p class="shop">${money(t.ratePerHour)} per hour, shared fairly with the players at the table</p>
-        ${whoIsPlaying()}
-        <p class="note">Your bill goes up as you play. Anything you order is added here. The counter will stop your game when you finish.</p>${another}`;
-      const run = () => {
-        const now = Date.now();
-        const time = Store.playerBill(players, me.id, now, t.ratePerHour).amount;
-        $("#timer").textContent = clock(now - me.joinedAt);
-        $("#tAmt").textContent = money(time);
-        $("#amount").textContent = money(time + Store.itemsTotal(me));
-      };
-      run(); ticker = setInterval(run, 1000);
+    if (mine.length && !addNew) {
+      drawMine(mine, status, t);
     } else if (status === "running") {
       view.innerHTML = `${head()}${rate}${whoIsPlaying()}
-        <p class="note">A game is in progress. Join to get your own bill. The table time is shared fairly with the other players.</p>
-        <input id="name" class="field" placeholder="Your name" maxlength="30" autocomplete="given-name">
-        <button id="join" class="btn btn-light btn-full">Join this table</button>`;
+        <p class="note">${addNew ? "Add your friend. They get their own bill, shown on this phone with yours." : "A game is in progress. Join to get your own bill."} The table time is shared fairly with the other players.</p>
+        <input id="name" class="field" placeholder="${addNew ? "Friend's name" : "Your name"}" maxlength="30" autocomplete="given-name">
+        <button id="join" class="btn btn-light btn-full">${addNew ? "Add friend" : "Join this table"}</button>
+        ${addNew ? `<button id="cancel" class="btn btn-ghost btn-full">Cancel</button>` : ""}`;
+      if (addNew) $("#cancel").onclick = () => { addNew = false; draw(); };
       $("#name").value = kept;
       $("#join").onclick = async (e) => {
         const name = $("#name").value.trim();
         if (!name) { $("#name").focus(); return; }
         e.target.disabled = true;
-        const pid = newPid(); setPid(pid);
-        try { await Store.joinTable(id, pid, name); addNew = false; }
+        const pid = newPid(); savePids([...getPids(), pid]);
+        try { await Store.joinTable(id, pid, name); addNew = false; draw(); }
         catch (x) {
           e.target.disabled = false;
           const why = x && x.code === "permission-denied" ? "The counter's rules refused this (check your phone's date and time are correct)." : "Please check your internet and try again.";
@@ -165,7 +194,6 @@ function draw() {
   } else {
     view.innerHTML = `${head()}<p class="note">Cannot connect right now. Please check your internet and refresh.</p>`;
   }
-  wireAnother();
 }
 </script>
 </body>
