@@ -262,6 +262,8 @@ function itemsLine(p) {
   return items.length ? items.map((i) => `${i.qty}× ${esc(i.name)}`).join(", ") : "No items";
 }
 
+const startEnd = (start, end) => "Start " + (start ? timeOf(start) : "-") + " · End " + (end ? timeOf(end) : "-");
+
 function playerRow(cfg, t, p) {
   const name = esc(p.name || "Guest");
   const printBtn = `<button class="btn btn-ghost btn-sm" data-act="print" data-id="${cfg.id}" data-pid="${esc(p.id)}">Print bill</button>`;
@@ -269,16 +271,16 @@ function playerRow(cfg, t, p) {
   const itemsBtn = `<div class="pitems"><span class="meta">${itemsLine(p)}${it ? " · " + money(it) : ""}</span>
     <button class="btn btn-ghost btn-sm" data-act="items" data-id="${cfg.id}" data-pid="${esc(p.id)}">+ Items</button></div>`;
   if (p.paid) {
-    return `<div class="prow done"><div class="pinfo"><span class="who">${name}</span><small class="meta">${hm(p.minutes)} · paid ${esc(p.method)}</small></div>
+    return `<div class="prow done"><div class="pinfo"><span class="who">${name}</span><small class="meta">${hm(p.minutes)} · paid ${esc(p.method)}</small><small class="meta">${startEnd(p.joinedAt, p.leftAt)}</small></div>
       <b class="pamt num">${money(p.amount + it)}</b><span class="paid-tag">✓</span>
       <div class="pitems"><span class="meta">${it ? itemsLine(p) : ""}</span>${printBtn}</div></div>`;
   }
   if (p.leftAt) {
     return `<div class="prow owe"><div class="pinfo"><span class="who">${name}</span>
-      <small class="meta">${hm(p.minutes)}${p.billedMinutes !== p.minutes ? " (billed " + hm(p.billedMinutes) + ")" : ""} ${money(p.amount)}${it ? " + items " + money(it) : ""} · to pay</small></div>
+      <small class="meta">${hm(p.minutes)}${p.billedMinutes !== p.minutes ? " (billed " + hm(p.billedMinutes) + ")" : ""} ${money(p.amount)}${it ? " + items " + money(it) : ""} · to pay</small><small class="meta">${startEnd(p.joinedAt, p.leftAt)}</small></div>
       <b class="pamt num">${money(p.amount + it)}</b>${itemsBtn}<div class="pbtns">${printBtn}${payButtons(cfg.id, p.id)}</div></div>`;
   }
-  return `<div class="prow"><div class="pinfo"><span class="who">${name}</span><small class="meta">joined ${timeOf(p.joinedAt)}</small></div>
+  return `<div class="prow"><div class="pinfo"><span class="who">${name}</span><small class="meta">Start ${timeOf(p.joinedAt)}</small></div>
     <b class="pamt num" data-pl="${esc(p.id)}" data-tid="${cfg.id}">${money(it)}</b>
     <button class="btn btn-red btn-sm" data-act="stopp" data-id="${cfg.id}" data-pid="${esc(p.id)}">Stop</button>${itemsBtn}</div>`;
 }
@@ -429,6 +431,7 @@ function renderHistory() {
   $("#hList").innerHTML = hRows.slice(0, hShown).map((x, i) => {
     const items = (x.items || []).map((i) => `${i.qty}× ${esc(i.name)}`).join(", ");
     return `<div class="hbill"><div><b class="who">${esc(x.customerName || "Guest")}</b> <span class="meta">${esc(x.tableName)} · ${new Date(x.paidAt).toLocaleString(VENUE.locale || "en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>
+      <div class="meta">${startEnd(x.startedAt, x.endedAt)}</div>
       <div class="meta">${hm(x.minutes)} ${money(timePart(x))}${items ? " + " + items + " " + money(x.itemsAmount || 0) : ""}</div></div>
       <div class="hamt"><b class="num">${money(x.amount)}</b><span class="meta">${esc(x.method)}</span><button class="btn btn-ghost btn-sm" data-print="${i}">Print</button></div></div>`;
   }).join("");
@@ -535,6 +538,7 @@ function renderPrintList() {
   $("#pList").innerHTML = shown.length ? shown.map(({ x, i }) => {
     const items = (x.items || []).map((it) => `${it.qty}× ${esc(it.name)}`).join(", ");
     return `<div class="hbill"><div><b class="who">${esc(x.customerName || "Guest")}</b> <span class="meta">${esc(x.tableName)} · paid ${timeOf(x.paidAt)}</span>
+      <div class="meta">${startEnd(x.startedAt, x.endedAt)}</div>
       <div class="meta">${hm(x.minutes)}${items ? " · " + items : ""}</div></div>
       <div class="hamt"><b class="num">${money(x.amount)}</b><button class="btn btn-sm" data-pp="${i}">Print</button></div></div>`;
   }).join("") : `<p class="meta">${pRows.length ? "No bill matches your search." : "No paid bills yet today."}</p>`;
